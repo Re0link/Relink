@@ -33,6 +33,7 @@ class AppRelease {
   final String? mirror, repository;
   final int code, size;
   final bool preview;
+  static const github = 'https://github.com/Re0link/Relink';
 
   static const demo = AppRelease._(
     '1.1.0',
@@ -61,23 +62,20 @@ class AppRelease {
     final version = m['version'] as String;
     final size = m['size'] as int;
     final hash = m['sha256'] as String;
-    final url = Uri.parse(m['url'] as String);
+    final url = m['url'] as String;
     final mirror = m['mirrorUrl'] as String?;
     final repo = m['githubUrl'] as String?;
-    if (!RegExp(r'^[a-zA-Z0-9._+-]{1,32}$').hasMatch(version) ||
+    if (!RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,31}$').hasMatch(version) ||
         size <= 0 ||
         size > 1024 * 1024 * 1024 ||
         !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(hash) ||
-        url.origin != 'https://download.re0link.com' ||
-        url.userInfo.isNotEmpty ||
-        !url.path.startsWith('/android/') ||
-        !url.path.endsWith('.apk') ||
+        !RegExp(
+          r'^https://download\.re0link\.com/android/stable/[a-zA-Z0-9][a-zA-Z0-9._+-]*\.apk$',
+        ).hasMatch(url) ||
         (mirror != null &&
-            !RegExp(r'^https://[a-zA-Z0-9.-]+/[^\s]+$').hasMatch(mirror)) ||
-        (repo != null &&
-            !RegExp(
-              r'^https://github\.com/[\w-]+/[\w.-]+/?$',
-            ).hasMatch(repo))) {
+            mirror !=
+                '$github/releases/download/v$version/${url.split('/').last}') ||
+        (repo != null && repo != github)) {
       throw const FormatException();
     }
     return AppRelease._(
@@ -85,7 +83,7 @@ class AppRelease {
       code,
       size,
       m['notes'] as String? ?? '',
-      url.toString(),
+      url,
       hash.toLowerCase(),
       mirror,
       repo,
@@ -167,6 +165,7 @@ class AppUpdates {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 7);
     try {
       final info = await PackageInfo.fromPlatform();
+      if (info.packageName != 'com.relink.app') return true;
       final req = await client.getUrl(Uri.parse(endpoint));
       req.followRedirects = false;
       final resp = await req.close().timeout(const Duration(seconds: 10));
@@ -237,6 +236,7 @@ class AppUpdates {
   }
 
   void choose(bool mirror) {
+    if (mirror && release?.mirror == null) return;
     if (status.value.mirror == mirror) return;
     if (phase == UpdatePhase.downloading) {
       unawaited(command('start', mirror: mirror));

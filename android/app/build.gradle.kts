@@ -4,6 +4,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val localPreview = providers.gradleProperty("relinkSignLocalPreview").orNull == "true"
+
 android {
     buildFeatures.aidl = true
     namespace = "app.rp.relink"
@@ -54,7 +56,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.rp.preview"
+        applicationId = "com.relink.app"
         minSdk = 27
         targetSdk = 36
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -66,18 +68,21 @@ android {
     }
 
     buildTypes {
-        debug {
-            applicationIdSuffix = ".flutterdev"
-        }
         getByName("profile") {
-            applicationIdSuffix = ".flutterdev"
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            if (providers.gradleProperty("relinkSignLocalPreview").orNull == "true") {
+            if (localPreview) {
                 signingConfig = signingConfigs.getByName("debug")
-                applicationIdSuffix = ".flutterdev"
             }
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        if (variant.buildType != "release" || localPreview) {
+            variant.applicationId.set("app.rp.preview.flutterdev")
         }
     }
 }

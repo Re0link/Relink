@@ -7,9 +7,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
-import javax.net.ssl.HttpsURLConnection
 
 internal object UpdateFile {
     fun installedCode(context: Context): Long = PackageInfoCompat.getLongVersionCode(
@@ -18,9 +16,6 @@ internal object UpdateFile {
     fun fetch(file: File, release: JSONObject, cancelled: () -> Boolean, progress: (Long) -> Unit) {
         val total = release.getLong("size")
         val mirror = release.getBoolean("mirror")
-        val url = URL(release.getString(if (mirror) "mirrorUrl" else "url"))
-        require(url.protocol == "https" && url.userInfo == null)
-        require(mirror || (url.host == "download.re0link.com" && url.path.startsWith("/android/")))
         file.parentFile!!.mkdirs()
         var count = file.length()
         require(count <= total)
@@ -28,13 +23,9 @@ internal object UpdateFile {
             progress(total)
             return
         }
-        val connection = url.openConnection() as HttpsURLConnection
+        val connection = UpdateSource.open(release.getString("url"), release.getString("version"),
+            if (mirror) release.getString("mirrorUrl") else null, count)
         try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 12000
-            connection.readTimeout = 15000
-            connection.setRequestProperty("Accept-Encoding", "identity")
-            if (count > 0) connection.setRequestProperty("Range","bytes=$count-")
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_OK -> count = 0
                 HttpURLConnection.HTTP_PARTIAL -> require(

@@ -229,7 +229,7 @@ class _UpdatePanelState extends State<_UpdatePanel> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            uiLabel(context, alt ? '镜像线路' : '官方线路'),
+                            uiLabel(context, alt ? 'GitHub' : '官方线路'),
                             style: _type(c.ink, 14, FontWeight.w600),
                           ),
                           const SizedBox(height: 2),
@@ -348,7 +348,7 @@ class _UpdatePanelState extends State<_UpdatePanel> {
               )
             else
               _Meter(u, item, state),
-            if (!checking)
+            if (!checking && item.mirror != null)
               Semantics(
                 button: true,
                 child: GestureDetector(
@@ -367,7 +367,7 @@ class _UpdatePanelState extends State<_UpdatePanel> {
                       children: [
                         Expanded(child: Text(uiLabel(context, '下载线路'), style: _type(c.sub, 13))),
                         Text(
-                          uiLabel(context, state.mirror ? '镜像线路' : '官方线路'),
+                          uiLabel(context, state.mirror ? 'GitHub' : '官方线路'),
                           style: _type(c.muted, 12.5),
                         ),
                         Icon(

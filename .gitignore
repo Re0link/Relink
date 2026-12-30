@@ -8,6 +8,11 @@
 build/
 coverage/
 android/local.properties
+.wrangler/
+*.jks
+*.keystore
+*.p12
+key.properties
 android/.gradle/
 android/.kotlin/
 dsh/node_modules/

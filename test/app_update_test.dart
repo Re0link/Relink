@@ -31,6 +31,14 @@ void main() {
       expect(AppRelease.parse(release(), 2253), isNull);
       expect(AppRelease.parse(release(), 2254), isNull);
       expect(AppRelease.parse(release(), 2252)!.version, '0.2.0');
+      const asset =
+          'https://github.com/Re0link/Relink/releases/download/v0.2.0/relink-2253.apk';
+      final both = release();
+      (both['latest'] as Map<String, Object>).addAll({
+        'mirrorUrl': asset,
+        'githubUrl': AppRelease.github,
+      });
+      expect(AppRelease.parse(both, 2252)!.mirror, asset);
       for (final field in [
         {'url': 'https://download.re0link.com/other.apk'},
         {'url': 'http://download.re0link.com/android/a.apk'},
@@ -38,6 +46,12 @@ void main() {
         {'size': 0},
         {'sha256': 'not-a-digest'},
         {'mirrorUrl': 'file:///sdcard/a.apk'},
+        {'mirrorUrl': asset.replaceFirst('Re0link', 'other')},
+        {'mirrorUrl': asset.replaceFirst('v0.2.0', 'v0.2.1')},
+        {'mirrorUrl': asset.replaceFirst('2253', '2254')},
+        {'mirrorUrl': '$asset?redirect=1'},
+        {'url': 'https://download.re0link.com/android/stable/../a.apk'},
+        {'githubUrl': 'https://github.com/other/Relink'},
         {'githubUrl': 'https://github.com.bad.example/org/repo'},
       ]) {
         final change = release();
@@ -117,9 +131,9 @@ void main() {
           greaterThanOrEqualTo(328),
         );
       await tap('下载线路');
-      await tap('镜像线路');
+      await tap('GitHub');
       await tap('完成');
-      expect(find.text('镜像线路'), findsOneWidget);
+      expect(find.text('GitHub'), findsOneWidget);
       await tap('立即更新');
       expect(updates.status.value.mirror, isTrue);
       expect(find.textContaining('42%', findRichText: true), findsWidgets);
