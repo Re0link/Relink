@@ -181,6 +181,21 @@ class MainActivity : FlutterActivity() {
                 "localDshAlive" -> result.success(LocalDshHost.isAlive())
                 "systemFilesPath" -> result.success(applicationContext.dataDir.path)
                 "workspacePath" -> result.success(LocalDshHost.workspace(applicationContext).path)
+                "cloudMedia" -> LocalDshHost.cloudMedia(call.argument<List<String>>("refs").orEmpty(), result)
+                "sealCloudPassword", "openCloudPassword" -> fileIo.execute {
+                    val value = runCatching {
+                        CloudPassword.transform(
+                            call.method == "sealCloudPassword",
+                            call.argument<String>("binding").orEmpty(),
+                            call.argument<String>("value").orEmpty()
+                        )
+                    }.getOrNull()
+                    runOnUiThread { result.success(value) }
+                }
+                "cloudBundle" -> fileIo.execute {
+                    val bytes = runCatching { assets.open("cloud/host.tgz").use { it.readBytes() } }.getOrNull()
+                    runOnUiThread { result.success(bytes) }
+                }
                 "pickWorkspaceTree" -> workspaceTree.pick(result)
                 "pullWorkspaceTree" -> workspaceTree.sync(call.arguments as? Map<*, *>, false, result)
                 "pushWorkspaceTree" -> workspaceTree.sync(call.arguments as? Map<*, *>, true, result)

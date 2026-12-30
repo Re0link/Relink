@@ -31,6 +31,10 @@ class CredentialInput extends StatelessWidget {
     required this.controller,
     required this.decoration,
     this.style,
+    this.textAlign = TextAlign.start,
+    this.maxLines = 1,
+    this.textInputAction,
+    this.cursorColor,
     this.readOnly = false,
     this.onChanged,
     this.onSubmitted,
@@ -42,6 +46,10 @@ class CredentialInput extends StatelessWidget {
   final CredentialController controller;
   final InputDecoration decoration;
   final TextStyle? style;
+  final TextAlign textAlign;
+  final int maxLines;
+  final TextInputAction? textInputAction;
+  final Color? cursorColor;
   final bool readOnly, selectAllOnFocus;
   final ValueChanged<String>? onChanged, onSubmitted;
   final GlobalKey<FormFieldState<String>>? formKey;
@@ -74,6 +82,11 @@ class CredentialInput extends StatelessWidget {
     final field = formKey == null
         ? TextField(
             controller: controller,
+            textAlign: textAlign,
+            maxLines: maxLines,
+            minLines: maxLines > 1 ? 1 : null,
+            textInputAction: textInputAction,
+            cursorColor: cursorColor,
             readOnly: readOnly,
             keyboardType: TextInputType.text,
             autocorrect: false,
@@ -90,6 +103,11 @@ class CredentialInput extends StatelessWidget {
         : TextFormField(
             key: formKey,
             controller: controller,
+            textAlign: textAlign,
+            maxLines: maxLines,
+            minLines: maxLines > 1 ? 1 : null,
+            textInputAction: textInputAction,
+            cursorColor: cursorColor,
             readOnly: readOnly,
             keyboardType: TextInputType.text,
             autocorrect: false,

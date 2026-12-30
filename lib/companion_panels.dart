@@ -91,7 +91,7 @@ class _DevicesState extends State<_Devices> {
         else
           companionGroup(context, [
             companionRow('连接我的电脑', '暂未开放', null),
-            companionRow('连接云主机', '暂未开放', null),
+            CloudConnectionRow(chat, role.name),
           ]),
       ],
     );

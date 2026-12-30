@@ -82,6 +82,7 @@ class ReplyFailureBubble extends StatelessWidget {
     this.details,
     this.onDelete,
     this.onRetry,
+    this.onSignIn,
     this.resend = false,
     this.showToolbar = true,
   });
@@ -92,6 +93,7 @@ class ReplyFailureBubble extends StatelessWidget {
   final bool companion, resend, showToolbar;
   final String Function()? details;
   final VoidCallback? onDelete, onRetry;
+  final Future<bool?> Function(BuildContext, bool)? onSignIn;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +106,11 @@ class ReplyFailureBubble extends StatelessWidget {
     );
     final tint = (style.color ?? context.foreground).withValues(alpha: .72);
     Future<void> showDetails() async {
+      if (onSignIn case final login?) {
+        final retry = await login(context, onRetry != null);
+        if (context.mounted && retry == true) onRetry?.call();
+        return;
+      }
       final action = await showRelinkDialog<_FailureAction>(
         context: context,
         builder: (_) => _FailureDialog(
@@ -150,7 +157,10 @@ class ReplyFailureBubble extends StatelessWidget {
           const SizedBox(width: 7),
           Flexible(
             child: Text(
-              uiLabel(context, failure.summary),
+              uiLabel(
+                context,
+                onSignIn == null ? failure.summary : '点击登录云端 DeepSeek',
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: style.copyWith(

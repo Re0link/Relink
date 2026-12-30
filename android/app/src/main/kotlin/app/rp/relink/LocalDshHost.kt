@@ -57,6 +57,23 @@ internal object LocalDshHost {
 
     fun isAlive() = host?.connected == true
 
+    fun cloudMedia(refs: List<String>, result: MethodChannel.Result) {
+        worker.execute {
+            val active = host
+            val nonce = java.util.UUID.randomUUID().toString()
+            val reply = runCatching {
+                require(active != null && active.connected && refs.isNotEmpty())
+                require(refs.all { it.matches(Regex("RELINK_(IMAGE|VIDEO|VOICE)_[A-F0-9]{32}")) })
+                active.process.outputStream.apply {
+                    write(("cloud-media " + nonce + " " + refs.joinToString(" ") + "\n").toByteArray())
+                    flush()
+                }
+                active.media.poll(15, TimeUnit.SECONDS)?.takeIf { it.startsWith("$nonce ") }?.substringAfter(' ')
+            }.getOrNull()
+            main.post { result.success(reply) }
+        }
+    }
+
     fun readHistory(context: Context, sessions: List<String>, result: MethodChannel.Result) {
         historyWorker.execute {
             val response = try {
@@ -171,7 +188,9 @@ internal object LocalDshHost {
             try {
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
-                        if (line.startsWith(invitationPrefix)) {
+                        if (line.startsWith("RELINK_CLOUD_MEDIA ")) {
+                            owner.media.offer(line.substringAfter(' '))
+                        } else if (line.startsWith(invitationPrefix)) {
                             ready = true
                             replies.offer(line.removePrefix(invitationPrefix))
                             Log.i("Relink/DSH", "Local DSH ready in ${SystemClock.elapsedRealtime() - started} ms")
@@ -325,6 +344,7 @@ internal object LocalDshHost {
     }
 
     private class Host(val process: Process, val replies: LinkedBlockingQueue<String>) {
+        val media = LinkedBlockingQueue<String>(1)
         @Volatile var working = false
         @Volatile var stopping = false
         @Volatile var startupFailure: String? = null

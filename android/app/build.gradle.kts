@@ -25,6 +25,7 @@ android {
                 "assets/dsh/archives.properties", "assets/dsh/revision",
                 "assets/dsh/rootfs.archive", "assets/dsh/node.archive",
                 "assets/dsh/git.archive", "assets/dsh/host.archive",
+                "assets/cloud/host.tgz",
             )
             for (path in required) {
                 check(dshRuntime.resolve(path).length() > 0) {

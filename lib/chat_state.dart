@@ -748,13 +748,15 @@ enum InboxMark { pinned, hidden, hiddenPinned }
 class ChatState extends ChangeNotifier {
   ChatState(
     this.store, {
+    this.cloudOrigin,
+    this.cloudParent,
     Map<String, Object?> saved = const {},
     List<Conversation> chats = const [],
     this.localDshEnabled = false,
     SpaceLibrary? spaces,
     ChatBackgroundLibrary? backgrounds,
   }) : spaces = spaces ?? SpaceLibrary(),
-       backgrounds = backgrounds ?? ChatBackgroundLibrary(),
+       backgrounds = cloudParent?.backgrounds ?? backgrounds ?? ChatBackgroundLibrary(),
        voiceOutput = VoiceOutput(
          saved['voiceOutput'] as String?,
          (value) => store.save({'voiceOutput': value}),
@@ -841,7 +843,7 @@ class ChatState extends ChangeNotifier {
       saved['beautySelection'] as String?,
       (value) => _persist(value, reportFailure: false),
     );
-    _useRoleBackgrounds(chats);
+    if (cloudParent == null) _useRoleBackgrounds(chats);
   }
 
   static Future<ChatState> load(PreviewStore store) async {
@@ -883,6 +885,10 @@ class ChatState extends ChangeNotifier {
   }
 
   final PreviewStore store;
+  final String? cloudOrigin;
+  // 云端只借用手机的显示资源，不重复解码、迁移或释放原角色的图片。
+  final ChatState? cloudParent;
+  void Function()? closeCloud;
   final ChatBackgroundLibrary backgrounds;
   final VoiceOutput voiceOutput;
 
@@ -948,7 +954,7 @@ class ChatState extends ChangeNotifier {
   }
 
   final ValueNotifier<UserProfile> _profile;
-  ValueListenable<UserProfile> get profile => _profile;
+  ValueListenable<UserProfile> get profile => cloudParent?.profile ?? _profile;
 
   Future<void> saveProfile(UserProfile value) async {
     await _persist({'userProfile': value.encode()});
@@ -1635,7 +1641,7 @@ class ChatState extends ChangeNotifier {
       _managedConnection && _dshStatus.value != DshHostStatus.connected
       ? null : _remote;
   DshRemote? get localDshConnection => _managedConnection ? dshConnection : null;
-  String? get dshOrigin => _managedConnection ? _localDshId : _remote?.origin;
+  String? get dshOrigin => _managedConnection ? _localDshId : cloudOrigin ?? _remote?.origin;
   ValueListenable<DshHostStatus> get dshStatus => _dshStatus;
   String? get notice => _notice;
   Conversation? get current {
@@ -1865,7 +1871,7 @@ class ChatState extends ChangeNotifier {
 
   Map<String, String> _roleContext(String name, {required bool work}) {
     final current = role(name);
-    final user = _profile.value;
+    final user = profile.value;
     final emotions = work || portraitSize.value == 0
         ? null
         : portraitEmotionNames(current);
@@ -1897,7 +1903,7 @@ class ChatState extends ChangeNotifier {
   String _expandRoleVariables(String text, ChatRole role) =>
       text.replaceAllMapped(
         RegExp(r'\{\{(char|user)\}\}'),
-        (token) => token[1] == 'char' ? role.name : _profile.value.displayName,
+        (token) => token[1] == 'char' ? role.name : profile.value.displayName,
       );
 
   String? _residenceFor(String name) {
@@ -2125,9 +2131,11 @@ class ChatState extends ChangeNotifier {
   }
 
   ValueListenable<RolePhoto?> rolePhoto(String name) =>
+      cloudParent?.rolePhoto(name) ??
       _rolePhotos.putIfAbsent(name, () => ValueNotifier(null));
 
   ValueListenable<RolePhoto?> roleCover(String name) =>
+      cloudParent?.roleCover(name) ??
       _roleCovers.putIfAbsent(name, () => ValueNotifier(null));
 
   // Resolve once on creation, never while typing or rebuilding the draft.
@@ -2155,6 +2163,42 @@ class ChatState extends ChangeNotifier {
   }) async {
     final name = draft.name.trim();
     if (name.isEmpty) return '请输入角色名称';
+    final parent = cloudParent;
+    if (parent != null &&
+        name == previousName &&
+        (photo != null ||
+            cover != null ||
+            removeCover ||
+            portraitPreview != null)) {
+      if (parent.existingRoleId(name) != existingRoleId(name)) return '角色已变更';
+      final local = parent.role(name);
+      final detailsChanged = !role(name).hasSameDetails(draft);
+      final error = await parent.saveRole(
+        detailsChanged
+            ? local.copyWith(
+                motion: draft.motion,
+                clips: draft.clips,
+                clipCrops: draft.clipCrops,
+                portraitBindings: draft.portraitBindings,
+              )
+            : local,
+        previousName: name,
+        photo: photo,
+        cover: cover,
+        removeCover: removeCover,
+        portraitPreview: portraitPreview,
+        preserveDescription: true,
+      );
+      if (error != null || _disposed) return error;
+      if (detailsChanged) {
+        _customRoles.value = List.unmodifiable([
+          for (final current in _customRoles.value)
+            current.name == name ? draft.copyWith(residence: '') : current,
+        ]);
+        notifyListeners();
+      }
+      return null;
+    }
     if (name != previousName &&
         (_customRoles.value.any((role) => role.name == name) ||
             conversationForRole(name) != null)) {
@@ -2350,6 +2394,9 @@ class ChatState extends ChangeNotifier {
     if (_disposed) return;
 
     final removedRoleId = _roleIds.remove(name);
+    if (removedRoleId != null && cloudParent == null && Platform.isAndroid) {
+      SharedPreferencesAsync().remove('ssh.last.$removedRoleId').ignore();
+    }
     _workDrafts.removeWhere((key, _) => drafts.contains(key));
     _selections.removeWhere((key, _) => keys.contains(key));
     _composerDrafts.removeWhere((key, _) => keys.contains(key));
@@ -2390,7 +2437,7 @@ class ChatState extends ChangeNotifier {
       _roleCovers[name]!.value = null;
       cover.evict();
     }
-    backgrounds.move(chatBackgroundScope(name), null);
+    if (cloudParent == null) backgrounds.move(chatBackgroundScope(name), null);
     if (_customRoles.value.any((role) => role.name == name)) {
       final remainingRoles = List<ChatRole>.unmodifiable(
         _customRoles.value.where((role) => role.name != name),
@@ -2575,7 +2622,7 @@ class ChatState extends ChangeNotifier {
       }
     }
     if (renamed) {
-      backgrounds.move(
+      if (cloudParent == null) backgrounds.move(
         chatBackgroundScope(previousName),
         chatBackgroundScope(name),
       );
@@ -2836,6 +2883,10 @@ class ChatState extends ChangeNotifier {
   }
 
   void ensurePortraitPhoto(ChatRole role) {
+    if (cloudParent case final parent?) {
+      parent.ensurePortraitPhoto(parent.role(role.name));
+      return;
+    }
     if (!role.canUseVideoPhoto ||
         _rolePhotos[role.name]?.value != null ||
         _restoringPhotos.contains(role))
@@ -3568,7 +3619,7 @@ class ChatState extends ChangeNotifier {
   }
 
   String? _relinkPreset(DshRemote host, String? workId) =>
-      identical(host, localDshConnection)
+      cloudOrigin != null || identical(host, localDshConnection)
       ? (workId == null ? 'relink-chat' : 'relink-create')
       : null;
 
@@ -3720,6 +3771,10 @@ class ChatState extends ChangeNotifier {
       return false;
     if (opened != null && _deleting.contains(opened.id)) return false;
     if (opened == null && _draftRole == _deletingRole) return false;
+    if (cloudOrigin != null && dshConnection == null) {
+      _actionError('云主机未连接，请重新连接后再发送');
+      return false;
+    }
     if (dshConnection == null &&
         localDshEnabled &&
         (opened == null || opened.dshOrigin == _localDshId)) {
@@ -5616,6 +5671,7 @@ class ChatState extends ChangeNotifier {
   void dispose() {
     commitRoleTypingSpeeds();
     _disposed = true;
+    closeCloud?.call();
     if (_dshPreparing != 0) unawaited(_signalPreparation(null));
     unawaited(_actionErrors.close());
     unawaited(_toolsDisabled.close());
@@ -5623,7 +5679,7 @@ class ChatState extends ChangeNotifier {
       queue.dispose();
     }
     _companionQueues.clear();
-    backgrounds.dispose();
+    if (cloudParent == null) backgrounds.dispose();
     fonts.dispose();
     beauty.dispose();
     _reply?._dsh?.voice?.cancel();

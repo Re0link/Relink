@@ -18,11 +18,15 @@ class ModelAccountCards extends StatefulWidget {
     required this.host,
     required this.readVersion,
     this.onAccountChanged,
+    this.deepSeekOnly = false,
+    this.onSignedInChanged,
   });
 
   final DshRemote? host;
   final Future<String> Function() readVersion;
   final VoidCallback? onAccountChanged;
+  final bool deepSeekOnly;
+  final ValueChanged<bool>? onSignedInChanged;
 
   @override
   State<ModelAccountCards> createState() => _ModelAccountCardsState();
@@ -201,6 +205,8 @@ class _ModelAccountCardsState extends State<ModelAccountCards>
         widget.onAccountChanged?.call();
       }
     }
+    if (mounted && signedIn == _signedIn)
+      widget.onSignedInChanged?.call(signedIn);
     if (!mounted || !signedIn || !_signedIn || _signingOut) return;
     try {
       final balance = await host.deepSeekBalance(await _client());
@@ -325,7 +331,8 @@ class _ModelAccountCardsState extends State<ModelAccountCards>
                 status: _signedIn
                     ? ValueListenableBuilder(
                         valueListenable: _wallet,
-                        builder: (_, amount, _) => Text(uiLabel(context, amount ?? '已登录')),
+                        builder: (_, amount, _) =>
+                            Text(uiLabel(context, amount ?? '已登录')),
                       )
                     : _following || ready
                     ? Text(uiLabel(context, _following ? '等待授权 · 取消' : '登录'))
@@ -334,14 +341,15 @@ class _ModelAccountCardsState extends State<ModelAccountCards>
             ),
           ),
         ),
-        Expanded(
-          child: _AccountTile(
-            key: ValueKey('model-relink-card'),
-            icon: RpIcon('dock_models_fill', size: 14, color: accent),
-            name: 'Relink',
-            status: Text(uiLabel(context, '暂未开放')),
+        if (!widget.deepSeekOnly)
+          Expanded(
+            child: _AccountTile(
+              key: ValueKey('model-relink-card'),
+              icon: RpIcon('dock_models_fill', size: 14, color: accent),
+              name: 'Relink',
+              status: Text(uiLabel(context, '暂未开放')),
+            ),
           ),
-        ),
       ],
     );
   }

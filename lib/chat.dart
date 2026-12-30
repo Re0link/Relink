@@ -1,4 +1,6 @@
 import 'app_language.dart';
+import 'cloud_ui.dart';
+import 'cloud_host.dart';
 import 'dart:async';
 import 'relink_dialog.dart';
 import 'library_chrome.dart' show KeyboardAnchoredDialog, libraryRoute;
@@ -77,7 +79,7 @@ part 'companion_edit.dart';
 part 'portrait_studio.dart';
 part 'portrait_video_editor.dart';
 
-class ChatPage extends StatefulWidget {
+class ChatPage extends StatelessWidget {
   const ChatPage({
     super.key,
     required this.chat,
@@ -93,14 +95,73 @@ class ChatPage extends StatefulWidget {
   final bool startCall;
 
   @override
-  State<ChatPage> createState() => _ChatPageState();
+  Widget build(BuildContext context) => _ChatPane(
+    chat: chat,
+    draft: draft,
+    focus: focus,
+    onClosePreview: onClosePreview,
+    startCall: startCall,
+  );
 }
 
-class _ChatPageState extends State<ChatPage> {
-  TextEditingController get _draft => widget.draft;
-  FocusNode get _focus => widget.focus;
+class _ChatPane extends StatefulWidget {
+  const _ChatPane({
+    super.key,
+    required this.chat,
+    this.draft,
+    this.focus,
+    this.onClosePreview,
+    this.startCall = false,
+    this.link,
+    this.openDrawer,
+  });
+  final ChatState chat;
+  final TextEditingController? draft;
+  final FocusNode? focus;
+  final VoidCallback? onClosePreview, openDrawer;
+  final bool startCall;
+  final CloudLink? link;
+
+  @override
+  State<_ChatPane> createState() => _ChatPaneState();
+}
+
+class _ChatPaneState extends State<_ChatPane> {
+  late final _draft =
+      widget.draft ??
+      TextEditingController.fromValue(widget.chat.readComposer());
+  late final _focus = widget.focus ?? FocusNode();
   final _drawer = GlobalKey<PushSidebarState>();
   final _history = GlobalKey<ChatHistoryState>();
+  final _remotePane = GlobalKey<_ChatPaneState>();
+  CloudLink? _selected;
+  _ChatPaneState get _visible => _remotePane.currentState ?? this;
+
+  void _checkConnection() {
+    if (CloudHosts.of(widget.chat).value != _selected) _returnLocal();
+  }
+
+  void _returnLocal() {
+    if (_selected == null) return;
+    CloudHosts.of(widget.chat).removeListener(_checkConnection);
+    setState(() => _selected = null);
+  }
+
+  void _selectCloud(CloudLink link, String id) {
+    if (link.closed ||
+        CloudHosts.of(widget.chat).forRole(widget.chat.activeRole) != link)
+      return;
+    if (_selected == link) {
+      _remotePane.currentState?._selectConversation(id);
+      return;
+    }
+    _focus.unfocus();
+    _stashDraft();
+    link.chat.open(id);
+    CloudHosts.of(widget.chat).addListener(_checkConnection);
+    setState(() => _selected = link);
+  }
+
   ({String id, Future<void> ready})? _openingHistory;
   final _tailEnd = ValueNotifier<MessageTailEnd?>(null);
   final _inputEdit = ValueNotifier<_InputEdit?>(null);
@@ -133,13 +194,18 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
+    widget.link?.attach();
     _actionErrors = widget.chat.actionErrors.listen((message) {
-      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+      if (mounted &&
+          _selected == null &&
+          ModalRoute.isCurrentOf(context) == true) {
         showChatError(context, message);
       }
     });
     _toolsDisabled = widget.chat.toolsDisabled.listen((model) {
-      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+      if (mounted &&
+          _selected == null &&
+          ModalRoute.isCurrentOf(context) == true) {
         unawaited(showToolsDisabled(context, model));
       }
     });
@@ -170,6 +236,10 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _openDrawer() async {
+    if (widget.openDrawer case final open?) {
+      open();
+      return;
+    }
     final drawer = _drawer.currentState;
     if (drawer != null && !drawer.active) await drawer.settle(true);
   }
@@ -236,6 +306,10 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _pickWork() async {
     final role = widget.chat.activeRole;
+    if (widget.chat.cloudOrigin != null) {
+      _startWork(widget.chat.defaultFolderFor(role));
+      return;
+    }
     final folder = await chooseWorkFolder(context, widget.chat, role);
     if (mounted &&
         folder != null &&
@@ -267,6 +341,8 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    if (_selected != null)
+      CloudHosts.of(widget.chat).removeListener(_checkConnection);
     unawaited(_actionErrors.cancel());
     unawaited(_toolsDisabled.cancel());
     if (_draftLifecycle != null) _stashDraft();
@@ -278,6 +354,9 @@ class _ChatPageState extends State<ChatPage> {
     _quote.dispose();
     _plusOpen.dispose();
     _tailEnd.dispose();
+    if (widget.draft == null) _draft.dispose();
+    if (widget.focus == null) _focus.dispose();
+    widget.link?.detach();
     super.dispose();
   }
 
@@ -421,19 +500,24 @@ class _ChatPageState extends State<ChatPage> {
     return true;
   }
 
-  Future<void> _confirmDelete(String id) async {
+  Future<void> _confirmDelete(String id, [CloudLink? link]) async {
+    final target = link?.chat ?? widget.chat;
     final confirmed = await confirmRelink(
       context,
       title: '删除这段对话？',
-      detail: '这段对话和其中的消息将从本机移除。',
+      detail: link == null ? '这段对话和其中的消息将从本机移除。' : '这段对话和其中的消息将从云主机移除。',
       action: '删除',
       destructive: true,
     );
-    if (!mounted || confirmed != true) return;
+    if (!mounted || confirmed != true || link?.closed == true) return;
     try {
-      final active = widget.chat.openId == id;
-      await widget.chat.delete(id);
-      if (active && widget.chat.openId != id) _afterRemoval();
+      final active = target.openId == id;
+      await target.delete(id);
+      if (mounted && active && target.openId != id) {
+        if (link == null) _afterRemoval();
+        if (link != null && link == _selected)
+          _remotePane.currentState?._afterRemoval();
+      }
     } catch (error) {
       if (!mounted) return;
       showChatError(context, '未能完成对话删除，请重试');
@@ -703,7 +787,8 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.onClosePreview != null
+  Widget build(BuildContext context) =>
+      widget.onClosePreview != null || widget.link != null
       ? _chat(context)
       : PushSidebar(
           key: _drawer,
@@ -711,28 +796,53 @@ class _ChatPageState extends State<ChatPage> {
           radius: 46,
           overlap: 0,
           canOpen: () =>
-              _stage.currentState?.profile != true &&
-              _call.currentState?.active != true,
+              _visible._stage.currentState?.profile != true &&
+              _visible._call.currentState?.active != true,
           onOpen: () {
-            _focus.unfocus();
-            _plusOpen.value = false;
+            _visible._focus.unfocus();
+            _visible._plusOpen.value = false;
           },
           onBack: () => _history.currentState?.consumeBack() ?? false,
           panel: (_, leave) => ChatHistory(
             key: _history,
             chat: widget.chat,
-            onOpen: (id) => leave(() => _selectConversation(id)),
-            onMode: _switchMode,
-            onWork: (folder) => leave(() => _startWork(folder)),
+            activeCloud: _selected,
+            onCloud: (link, id) => leave(() => _selectCloud(link, id)),
+            onCloudDelete: (link, id) => _confirmDelete(id, link),
+            onOpen: (id) => leave(() {
+              _returnLocal();
+              _selectConversation(id);
+            }),
+            onMode: (work) => _visible._switchMode(work),
+            onWork: (folder) => leave(() => _localWork(folder)),
             onTemplate: (folder, index) =>
-                leave(() => _startWork(folder, index)),
-            onNew: () => leave(() => _selectConversation('')),
-            onRole: _chooseRole,
+                leave(() => _localWork(folder, index)),
+            onNew: () => leave(() {
+              _returnLocal();
+              _selectConversation('');
+            }),
+            onRole: (role) {
+              _returnLocal();
+              _chooseRole(role);
+            },
             onDelete: _confirmDelete,
             onActiveFolderRemoved: _afterRemoval,
           ),
-          child: _chat(context),
+          child: _selected == null
+              ? _chat(context)
+              : _ChatPane(
+                  key: _remotePane,
+                  chat: _selected!.chat,
+                  link: _selected,
+                  openDrawer: _openDrawer,
+                ),
         );
+
+  void _localWork(WorkFolder folder, [int? index]) {
+    _returnLocal();
+    _switchMode(true);
+    _startWork(folder, index);
+  }
 
   List<MenuAction> _headerActions(BuildContext context, ChatRole role) {
     final backgroundScope = widget.chat.chatBackgroundScope(role.name);
@@ -885,7 +995,9 @@ class _ChatPageState extends State<ChatPage> {
             // First send assigns a real ID to the visible draft. Starting
             // a transcript fade here blanks even the existing greeting.
             skipFade:
-                entering || attachmentInput != null || screen.composerGenerating,
+                entering ||
+                attachmentInput != null ||
+                screen.composerGenerating,
             child: usesDsh
                 ? Consumer(
                     builder: (_, ref, _) {
@@ -899,6 +1011,13 @@ class _ChatPageState extends State<ChatPage> {
                       );
                       return DshTimeline(
                         choiceChat: preview == null ? widget.chat : null,
+                        onCloudSignIn: widget.link == null
+                            ? null
+                            : (ctx, retry) => showCloudAccount(
+                                ctx,
+                                widget.chat,
+                                canRetry: retry,
+                              ),
                         hasDraft: () => mounted && _draftHasContent,
                         key: PageStorageKey(timelineId),
                         chat: official,
@@ -1185,7 +1304,7 @@ class _ChatPageState extends State<ChatPage> {
               coverAsset: coverAsset,
               portrait: backgroundPortrait(role, rolePhoto),
             ),
-            composerFocus: widget.focus,
+            composerFocus: _focus,
             readingInset: 0,
             tailEnd: _tailEnd,
             header: const SizedBox.shrink(),

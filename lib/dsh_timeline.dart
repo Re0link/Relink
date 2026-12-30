@@ -110,6 +110,7 @@ class DshTimeline extends StatefulWidget {
     this.layout,
     this.role = previewRole,
     this.choiceChat,
+    this.onCloudSignIn,
     this.hasDraft,
     this.voiceOutput,
     this.rolePhoto,
@@ -148,6 +149,7 @@ class DshTimeline extends StatefulWidget {
   final ReplyMode? layout;
   final ChatRole role;
   final ChatState? choiceChat;
+  final Future<bool?> Function(BuildContext, bool)? onCloudSignIn;
   final bool Function()? hasDraft;
   final VoiceOutput? voiceOutput;
   final ValueListenable<RolePhoto?>? rolePhoto;
@@ -992,6 +994,9 @@ class _DshTimelineState extends State<DshTimeline> {
             return ReplyFailureBubble(
               key: ValueKey('failure:$request'),
               failure: failure,
+              onSignIn: row?.data['code'] == 'ACCOUNT_SIGN_IN_REQUIRED'
+                  ? widget.onCloudSignIn
+                  : null,
               companion: widget.layout == ReplyMode.companion,
               display: widget.display,
               role: widget.role,

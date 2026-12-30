@@ -305,6 +305,19 @@ def finalize_runtime(assets, jni):
     return revision
 
 
+def cloud_archive():
+    out = ROOT / 'build/android-runtime/package/assets/cloud'
+    out.mkdir(parents=True, exist_ok=True)
+    names = ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml', '.pnpmfile.cjs',
+             'cloud-host.mjs', 'cloud-install.sh', *MANIFEST['files']]
+    names.remove('lib')
+    names.extend(['lib/dsh-headless.mjs', 'lib/THIRD-PARTY-LICENSES.txt'])
+    names.extend(path.relative_to(DSH).as_posix() for path in (DSH / 'patches').glob('*.patch'))
+    with packed_tar(out / 'host.tgz') as packed:
+        for name in sorted(names):
+            add_bytes(packed, name, (DSH / name).read_bytes().replace(b'\r\n', b'\n'))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
@@ -323,6 +336,7 @@ def main():
     (assets / 'licenses/NOTICE.txt').write_bytes((SOURCE / 'NOTICE.txt').read_bytes())
     prepare_archives(assets)
     packages = host_archive(assets / 'host.archive', SOURCE, jni)
+    cloud_archive()
     revision = finalize_runtime(assets, jni)
     with_files = list(assets.glob('*.archive'))
     print(f'DSH {VERSION} runtime {revision}: {packages} packages, '

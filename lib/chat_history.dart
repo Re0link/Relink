@@ -1,4 +1,6 @@
 import 'app_language.dart';
+import 'cloud_ui.dart';
+import 'cloud_host.dart';
 import 'dart:async';
 import 'dart:ui' show PathMetric;
 
@@ -27,6 +29,9 @@ class ChatHistory extends ConsumerStatefulWidget {
   const ChatHistory({
     super.key,
     required this.chat,
+    this.activeCloud,
+    this.onCloud,
+    this.onCloudDelete,
     required this.onOpen,
     required this.onNew,
     this.onWork,
@@ -37,6 +42,8 @@ class ChatHistory extends ConsumerStatefulWidget {
     required this.onDelete,
   });
 
+  final CloudLink? activeCloud;
+  final void Function(CloudLink, String)? onCloud, onCloudDelete;
   final ChatState chat;
   final ValueChanged<WorkFolder>? onWork;
   final ValueChanged<bool>? onMode;
@@ -58,6 +65,7 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
 
   Future<void> _manageFolder(BuildContext anchor, WorkFolder folder) async {
     final chat = widget.chat;
+    if (chat.cloudOrigin != null) return;
     final active = chat.current?.workId == folder.id;
     await manageWorkFolder(anchor, chat, chat.activeRole, folder);
     if (mounted && active && !chat.workFolders.value.contains(folder) &&
@@ -118,11 +126,13 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
   @override
   Widget build(BuildContext context) {
     _index(ref.watch(conversationsProvider(widget.chat)));
-    final (selectedRole, selectedId, workMode) = ref.watch(
+    final active = widget.activeCloud;
+    final (selectedRole, currentId, workMode) = ref.watch(
       chatScreenProvider(
-        widget.chat,
+        active?.chat ?? widget.chat,
       ).select((value) => (value.roleName, value.conversationId, value.work)),
     );
+    final selectedId = active == null ? currentId : null;
     final roles = _showRoles
         ? ref.watch(roleDirectoryProvider(widget.chat))
         : const <ChatRole>[];
@@ -148,11 +158,13 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Semantics(
-                      button: true,
-                      hint: uiLabel(context, '切换角色'),
+                      button: widget.chat.cloudOrigin == null,
+                      hint: widget.chat.cloudOrigin == null ? uiLabel(context, '切换角色') : null,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => setState(() => _showRoles = !_showRoles),
+                        onTap: widget.chat.cloudOrigin == null
+                            ? () => setState(() => _showRoles = !_showRoles)
+                            : null,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
                           child: Text(
@@ -240,15 +252,16 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
                             );
                           final group = _chats[selectedRole]?.matching(query);
                           if (group == null || group.length == 0) {
-                            return query.isEmpty
-                                ? const _HistoryHint('暂无聊天记录')
-                                : const _HistoryHint('没有找到相关对话');
+                            return CustomScrollView(slivers: [
+                              _cloud(selectedRole, query: query, only: true),
+                            ]);
                           }
                           return CustomScrollView(
                             key: PageStorageKey('history-of-$selectedRole'),
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.onDrag,
                             slivers: [
+                              _cloud(selectedRole, query: query),
                               if (group.pinned.isNotEmpty)
                                 ..._section('置顶', group.pinned, selectedId, c),
                               if (group.pinned.isNotEmpty &&
@@ -310,11 +323,26 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
     if (!mounted ||
         folder == null ||
         widget.chat.activeRole != role ||
-        !widget.chat.workMode)
+        !(widget.activeCloud?.chat ?? widget.chat).workMode)
       return;
     _search.clear();
     widget.onWork?.call(folder);
   }
+
+  Widget _cloud(String role, {bool work = false, String query = '', bool only = false}) =>
+      CloudHistory(
+        widget.chat,
+        role,
+        work: work,
+        query: query,
+        empty: only ? SliverFillRemaining(
+          hasScrollBody: false,
+          child: _HistoryHint(query.isEmpty ? '暂无聊天记录' : '没有找到相关对话'),
+        ) : const SliverToBoxAdapter(child: SizedBox.shrink()),
+        active: widget.activeCloud,
+        onOpen: widget.onCloud,
+        onDelete: widget.onCloudDelete,
+      );
 
   Widget _tree(String role, String? selected, String query, CompanionColors c) {
     final folders = widget.chat.foldersFor(role);
@@ -331,11 +359,13 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
           if (all || row.keyword.contains(query)) results.add(row);
         }
       }
-      if (results.isEmpty) return const _HistoryHint('没有找到相关对话');
       return CustomScrollView(
         key: ValueKey('work-search-$role'),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: _section('搜索结果', results, selected, c),
+        slivers: [
+          _cloud(role, work: true, query: query, only: results.isEmpty),
+          if (results.isNotEmpty) ..._section('搜索结果', results, selected, c),
+        ],
       );
     }
     final pinned = <Widget>[], normal = <Widget>[];
@@ -364,7 +394,7 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
               ),
             ),
           ),
-          if (add)
+          if (add && widget.chat.cloudOrigin == null)
             CompanionPress(
               label: uiLabel(context, '添加工作区'),
               tap: () => _add(role),
@@ -420,6 +450,7 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
                 ),
               ],
             ),
+          _cloud(role, work: true),
           if (pinned.isNotEmpty) ...[
             SliverToBoxAdapter(child: section('置顶', true)),
             ...pinned,
@@ -583,20 +614,7 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
     String? selectedId,
     CompanionColors c,
   ) => [
-    SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
-        child: Text(
-          uiLabel(context, label),
-          style: TextStyle(
-            color: Color(c.dark ? 0x66f1f6ff : 0x59000711),
-            fontSize: 13,
-            height: 1.25,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ),
-    ),
+    _historyHeading(context, label, c),
     SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
       sliver: SliverFixedExtentList.builder(
@@ -1620,4 +1638,257 @@ class _RenameRecordState extends State<_RenameRecord> {
       RelinkDialogAction('保存', () => Navigator.pop(context, _input.text)),
     ],
   );
+}
+
+Widget _historyHeading(
+  BuildContext context,
+  String label,
+  CompanionColors c, {
+  VoidCallback? add,
+}) {
+  final color = Color(c.dark ? 0x66f1f6ff : 0x59000711);
+  return SliverToBoxAdapter(
+    child: Stack(
+      alignment: Alignment.centerRight,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              uiLabel(context, label),
+              style: TextStyle(
+                color: color,
+                fontSize: 13,
+                height: 1.25,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+        if (add != null)
+          Positioned(
+            right: 10,
+            top: 0,
+            bottom: 0,
+            width: 44,
+            child: CompanionPress(
+              label: uiLabel(context, '新建云主机聊天'),
+              tap: add,
+              child: Icon(Icons.add, size: 18, color: c.muted),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class CloudHistory extends StatelessWidget {
+  const CloudHistory(
+    this.parent,
+    this.role, {
+    super.key,
+    this.work = false,
+    this.query = '',
+    this.empty = const SliverToBoxAdapter(child: SizedBox.shrink()),
+    this.active,
+    this.onOpen,
+    this.onDelete,
+  });
+  final ChatState parent;
+  final String role, query;
+  final bool work;
+  final Widget empty;
+  final CloudLink? active;
+  final void Function(CloudLink, String)? onOpen, onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    if (parent.cloudOrigin != null) return empty;
+    final hosts = CloudHosts.of(parent);
+    return ValueListenableBuilder(
+      valueListenable: hosts,
+      builder: (context, _, _) {
+        final link = hosts.forRole(role);
+        if (link == null) return empty;
+        return _CloudRows(
+          key: ObjectKey(link),
+          link: link,
+          work: work,
+          query: query,
+          empty: empty,
+          selected: active == link ? link.chat.openId : null,
+          open: (id) => onOpen?.call(link, id),
+          remove: (id) => onDelete?.call(link, id),
+        );
+      },
+    );
+  }
+}
+
+class _CloudRows extends StatefulWidget {
+  const _CloudRows({
+    super.key,
+    required this.link,
+    required this.empty,
+    required this.work,
+    required this.query,
+    required this.selected,
+    required this.open,
+    required this.remove,
+  });
+  final CloudLink link;
+  final Widget empty;
+  final bool work;
+  final String query;
+  final String? selected;
+  final ValueChanged<String> open, remove;
+  @override
+  State<_CloudRows> createState() => _CloudRowsState();
+}
+
+class _CloudRowsState extends State<_CloudRows> {
+  List<Conversation>? indexed;
+  final groups = <String?, _HistoryGroup>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final link = widget.link;
+    final chat = link.chat;
+    final c = CompanionColors(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        chat.conversationChanges,
+        if (widget.work) chat.workFolders,
+      ]),
+      builder: (context, _) {
+        // Search and selection reuse the index. Streamed tokens never need to regroup history.
+        final rows = chat.conversations;
+        if (!identical(indexed, rows)) {
+          indexed = rows;
+          groups.clear();
+          for (final row in rows) {
+            (groups[row.workId] ??= _HistoryGroup()).add(_HistoryRecord(row));
+          }
+        }
+        Widget entries(String? folder, {_HistoryGroup? matches}) {
+          final group = matches ?? groups[folder]?.matching(widget.query);
+          return SliverPadding(
+            padding: EdgeInsets.only(
+              left: folder == null ? 10 : 30,
+              right: folder == null ? 10 : 0,
+            ),
+            sliver: SliverFixedExtentList.builder(
+              itemExtent: 44,
+              itemCount: group?.length ?? 0,
+              itemBuilder: (context, i) {
+                final record = group!.at(i);
+                final id = record.entry.id;
+                return _HistoryItem(
+                  key: ValueKey(id),
+                  chat: chat,
+                  entry: record.entry,
+                  title: record.title,
+                  selected: widget.selected == id,
+                  onOpen: () => widget.open(id),
+                  onDelete: () => widget.remove(id),
+                );
+              },
+            ),
+          );
+        }
+
+        if (widget.query.isNotEmpty) {
+          final matches = _HistoryGroup();
+          if (widget.work) {
+            for (final folder in chat.foldersFor(link.role)) {
+              final group = groups[folder.id]?.matching(
+                folder.keyword.contains(widget.query) ? '' : widget.query,
+              );
+              if (group == null) continue;
+              matches.pinned.addAll(group.pinned);
+              matches.recent.addAll(group.recent);
+            }
+          }
+          final result = widget.work
+              ? matches
+              : groups[null]?.matching(widget.query);
+          if (result == null || result.length == 0) return widget.empty;
+          return SliverMainAxisGroup(
+            slivers: [
+              _historyHeading(context, widget.work ? '云端工作区' : '云主机聊天', c),
+              entries(null, matches: result),
+            ],
+          );
+        }
+        if (!widget.work) {
+          return SliverMainAxisGroup(
+            slivers: [
+              _historyHeading(context, '云主机聊天', c, add: () => widget.open('')),
+              entries(null),
+            ],
+          );
+        }
+        return SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 4, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        uiLabel(context, '云端工作区'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: c.muted,
+                        ),
+                      ),
+                    ),
+                    CompanionPress(
+                      label: uiLabel(context, '新建云端工作区'),
+                      tap: () => createCloudFolder(context, link, widget.open),
+                      child: SizedBox.square(
+                        dimension: 32,
+                        child: Center(
+                          child: companionIcon('folderPlus', 17, c.muted),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            for (final folder in chat.foldersFor(link.role)) ...[
+              SliverToBoxAdapter(
+                child: InkWell(
+                  onTap: () => widget.open(chat.startWork(link.role, folder)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Row(
+                      children: [
+                        Icon(Icons.folder_outlined, size: 20, color: c.fg),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            folder.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: c.fg, fontSize: 15),
+                          ),
+                        ),
+                        Icon(Icons.add, size: 18, color: c.muted),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              entries(folder.id),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }

@@ -63,6 +63,11 @@ class DshRemote {
   String get origin => _transport.origin.toString();
   Future<void> get pollReset => _pollReset.future;
   int get permissionDefaultsRevision => _permissionDefaultsRevision;
+  final _modelUpdates = StreamController<void>.broadcast();
+  Stream<void> get modelUpdates => _modelUpdates.stream;
+  void _modelsChanged() {
+    if (!_closed && _modelUpdates.hasListener) _modelUpdates.add(null);
+  }
 
   static Future<DshRemote> connect(Uri invitation) async =>
       DshRemote._(await _openTransport(invitation));
@@ -1213,10 +1218,12 @@ class DshRemote {
 
   Future<void> saveImageProfile(Map<String, Object?> profile) async {
     await _invoke('relinkMedia/saveImage', profile);
+    _modelsChanged();
   }
 
   Future<void> saveVideoProfile(Map<String, Object?> profile) async {
     await _invoke('relinkMedia/saveVideo', profile);
+    _modelsChanged();
   }
 
   Future<Map<String, Object?>> modelCatalog() => _call('models/catalog', {});
@@ -1246,7 +1253,10 @@ class DshRemote {
           .whereType<Map<String, Object?>>()
           .where((namespace) => namespace['ns'] == 'agent-default-model')
           .firstOrNull;
-      if (DshModelSelectionJson.read(model?['value']) == selection) return;
+      if (DshModelSelectionJson.read(model?['value']) == selection) {
+        _modelsChanged();
+        return;
+      }
       if (model == null || settings['writable'] != true) break;
     }
     throw const DshRemoteError('model/default', '当前对话已切换，DSH 未确认新的默认模型');
@@ -1399,21 +1409,27 @@ class DshRemote {
 
   Future<void> putCredential(String ref, String value) async {
     await _invoke('credentials/set', {'ref': ref, 'value': value});
+    _modelsChanged();
   }
 
   Future<void> removeCredential(String ref) async {
     await _invoke('credentials/unset', {'ref': ref});
+    _modelsChanged();
   }
 
   Future<Map<String, Object?>> mutateSettings(
     String namespace,
     int revision,
     List<Map<String, Object?>> operations,
-  ) => _call('settings/mutate', {
+  ) async {
+    final result = await _call('settings/mutate', {
     'ns': namespace,
     'expectedRevision': revision,
     'ops': operations,
-  });
+    });
+    if (namespace.startsWith('llm-') || const {'relink-chat-platforms','relink-model-preferences','agent-default-model'}.contains(namespace)) _modelsChanged();
+    return result;
+  }
 
   Future<List<Map<String, Object?>>> _readList(
     String method,
@@ -1546,6 +1562,7 @@ class DshRemote {
   void close() {
     if (_closed) return;
     _closed = true;
+    unawaited(_modelUpdates.close());
     _roleDirectories.clear();
     _remoteMux?.dispose();
     _remoteMux = null;
