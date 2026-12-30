@@ -1,8 +1,7 @@
-<p align="center">
-  <img src="android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png" width="192" alt="Relink app icon">
-</p>
-
-<h1 align="center">Relink</h1>
+<h1 align="center">
+  <img src="./docs/relink.svg" width="72" height="72" alt="Relink app icon"><br>
+  Relink
+</h1>
 
 <p align="center">
   <a href="./README.md">简体中文</a> |

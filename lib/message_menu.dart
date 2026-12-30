@@ -488,7 +488,12 @@ Future<bool> confirmHistoryRetry(BuildContext context) => confirmRelink(
 );
 
 class ReplyMenu {
-  const ReplyMenu(this.apply, {this.readUsage});
+  const ReplyMenu(this.apply, {this.readUsage, this.deleteDetail});
+  factory ReplyMenu.failure(String detail, VoidCallback dismiss) =>
+      ReplyMenu((action, _, _) async {
+        if (action == ReplyAction.delete) dismiss();
+      }, deleteDetail: detail);
+  final String? deleteDetail;
   final Map<String, Object?>? Function()? readUsage;
   Future<void> showUsage(BuildContext context) =>
       showTurnUsage(context, readUsage?.call());
@@ -515,7 +520,7 @@ class ReplyMenu {
       final confirmed = await confirmRelink(
         context,
         title: '删除这条消息？',
-        detail: text.trim().isEmpty ? '已停止' : text.trim(),
+        detail: deleteDetail ?? (text.trim().isEmpty ? '已停止' : text.trim()),
         detailMaxLines: 2,
         action: '删除',
         destructive: true,
@@ -614,7 +619,10 @@ class _EditReplyState extends State<_EditReply> {
           children: [
             DesignHeader(
               height: 56,
-              title: Semantics(header: true, child: Text(uiLabel(context, '编辑消息'))),
+              title: Semantics(
+                header: true,
+                child: Text(uiLabel(context, '编辑消息')),
+              ),
               leading: TextButton(
                 onPressed: saving ? null : cancel,
                 style: TextButton.styleFrom(

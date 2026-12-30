@@ -257,6 +257,7 @@ class _DshAssistantTurn extends StatefulWidget {
     this.onQuote,
     this.onRetry,
     this.replyMenu,
+    this.failureToolbar = false,
   });
 
   final _AssistantTurnLayout turn;
@@ -273,6 +274,7 @@ class _DshAssistantTurn extends StatefulWidget {
   final ValueChanged<String>? onQuote;
   final VoidCallback? onRetry;
   final ReplyMenu? replyMenu;
+  final bool failureToolbar;
 
   @override
   State<_DshAssistantTurn> createState() => _DshAssistantTurnState();
@@ -528,7 +530,7 @@ class _DshAssistantTurnState extends State<_DshAssistantTurn> {
         }
         pieces.add(
           DshInlineProcessMember(
-            nodes:widget.nodes,
+            nodes: widget.nodes,
             key: ValueKey(entry.key),
             row: widget.nodes.row(entry.key),
           ),
@@ -667,6 +669,9 @@ class _DshAssistantTurnState extends State<_DshAssistantTurn> {
       showHeading: widget.showHeading,
       time: time,
       timeAnchor: timeAnchor,
+      actions: widget.failureToolbar
+          ? MessageReplyActions(reply: widget.replyMenu, retry: widget.onRetry)
+          : null,
       process: disclosure,
       hasBody: pieces.isNotEmpty || (widget.companion && showSummary),
       body: body,

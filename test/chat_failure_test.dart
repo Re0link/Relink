@@ -24,7 +24,7 @@ class _Remote implements DshRemote {
 }
 
 class _State extends ChatState {
-  _State(this.session, {bool grouped = false})
+  _State(this.session, {bool grouped = false, bool failed = true})
     : super(
         _Store(),
         saved: const {'open': 'room'},
@@ -58,7 +58,7 @@ class _State extends ChatState {
                 ),
               ],
             ],
-            failures: const {'input': ReplyFailure.failed},
+            failures: failed ? const {'input': ReplyFailure.failed} : const {},
             dshSession: 's',
             dshOrigin: 'test',
           ),
@@ -85,6 +85,148 @@ class _State extends ChatState {
 }
 
 void main() {
+  for (final path in ['process', 'error', 'more', 'alone', 'hidden', 'older']) {
+    testWidgets('delete interrupted reply and reopen via $path', (
+      tester,
+    ) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('app.rp.preview/keyboard'),
+        (_) async => null,
+      );
+      tester.platformDispatcher.defaultRouteNameTestValue = '/chat';
+      addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+      final session = DshChat(_Remote(), 's');
+      addTearDown(session.dispose);
+      session.messageActions.value = true;
+      final spec = {'turn': 7, 'inlineReasoning': true};
+      DshJson row(String key, String kind, DshJson data) => {
+        'node': {
+          'key': key,
+          'kind': kind,
+          'visibility': 'visible',
+          'groupTree': kind == 'user' ? 'exchange' : 'turn',
+          'data': data,
+          'location': {
+            'turn': {
+              'turn': 7,
+              'status': 'closed',
+              'start': {'time': 1000},
+              'end': {
+                'time': 1100,
+                'data': {
+                  'reason': {'kind': 'error'},
+                },
+              },
+            },
+          },
+        },
+        if (kind == 'turn-process')
+          'process': {'spec': spec, 'turnClosed': true},
+      };
+      final older = path == 'older';
+      final hasError = path != 'alone' && !older;
+      final order = [
+        'in',
+        'process',
+        if (hasError) 'err',
+        'tail',
+        if (older) 'next',
+      ];
+      session.nodes.apply({
+        'cursor': {'epoch': 'failure', 'version': 1},
+        'snapshot': {
+          'order': order,
+          'nodes': [
+            row('in', 'user', {
+              'seq': 1,
+              'source': {'kind': 'user', 'rpcId': 'input'},
+              'content': [
+                {'type': 'text', 'text': '你好'},
+              ],
+            }),
+            row('process', 'turn-process', spec),
+            if (hasError)
+              row('err', 'turn-error', {
+                'turn': 7,
+                'code': 'test',
+                'message': 'error',
+              }),
+            row('tail', 'turn-tail', {'turn': 7, 'seq': 4}),
+            if (older)
+              {
+                'node': {
+                  'key': 'next',
+                  'kind': 'user',
+                  'visibility': 'visible',
+                  'groupTree': 'exchange',
+                  'data': {
+                    'turn': 8,
+                    'seq': 5,
+                    'source': {'kind': 'user', 'rpcId': 'next'},
+                    'content': [
+                      {'type': 'text', 'text': '下一条消息'},
+                    ],
+                  },
+                },
+              },
+          ],
+          'flow': [
+            for (final key in order) {'kind': 'node', 'key': key},
+          ],
+        },
+      });
+      final state = _State(session, failed: hasError);
+      addTearDown(state.dispose);
+      if (path == 'hidden')
+        state.setDisplay(
+          state.display.value.copyWith(replyToolbar: false),
+          persist: false,
+        );
+      Widget app() => RelinkApp(chat: state, version: 'test');
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
+      final summary = find.byKey(
+        const ValueKey('dsh-assistant-process-disclosure'),
+      );
+      final failure = find.byType(ReplyFailureBubble);
+      final more = find.bySemanticsLabel('更多消息操作');
+      expect(summary, findsOneWidget);
+      expect(failure, hasError ? findsOneWidget : findsNothing);
+      expect(more, path == 'hidden' ? findsNothing : findsOneWidget);
+      if (path == 'more') {
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('删除消息'));
+      } else {
+        await tester.longPress(path == 'error' ? find.text('模型请求失败') : summary);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('删除'));
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(
+        decodeConversations(
+          encodeConversations(state.conversations),
+        ).single.failures,
+        {'input': null},
+      );
+      for (final reopen in [false, true]) {
+        if (reopen) {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(app());
+          await tester.pumpAndSettle();
+        }
+        expect(summary, findsNothing);
+        expect(failure, findsNothing);
+        expect(more, findsNothing);
+        expect(find.text('你好'), findsOneWidget);
+        if (older) expect(find.text('下一条消息'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('only retry transitions show a temporary chat bubble', (
     tester,
   ) async {

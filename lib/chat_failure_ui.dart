@@ -8,6 +8,7 @@ import 'relink_dialog.dart';
 import 'chat_display.dart';
 import 'controls.dart';
 import 'message_frame.dart';
+import 'message_menu.dart';
 import 'reply_failure.dart';
 import 'role_catalog.dart';
 
@@ -82,12 +83,13 @@ class ReplyFailureBubble extends StatelessWidget {
     this.onDelete,
     this.onRetry,
     this.resend = false,
+    this.showToolbar = true,
   });
 
   final ReplyFailure failure;
   final ChatDisplay display;
   final ChatRole role;
-  final bool companion, resend;
+  final bool companion, resend, showToolbar;
   final String Function()? details;
   final VoidCallback? onDelete, onRetry;
 
@@ -125,7 +127,16 @@ class ReplyFailureBubble extends StatelessWidget {
       if (action == _FailureAction.delete) onDelete?.call();
     }
 
+    final menu = onDelete == null
+        ? null
+        : ReplyMenu.failure(failure.summary, onDelete!);
     final frame = MessageFrame(
+      menu: menu == null
+          ? null
+          : MessageMenu(() => '', reply: menu, retry: resend ? null : onRetry),
+      actions: menu != null && !companion && display.replyToolbar && showToolbar
+          ? MessageReplyActions(reply: menu, retry: onRetry)
+          : null,
       display: appearance,
       user: false,
       role: role,

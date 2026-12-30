@@ -59,10 +59,14 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/app_update_test.dart test/app_info_menu_test.dart
+          flutter test --no-pub test/app_update_test.dart test/app_info_menu_test.dart test/chat_failure_test.dart
           javac -d build/update-check android/app/src/main/java/app/rp/relink/UpdateSource.java tool/UpdateSourceCheck.java
           java -cp build/update-check app.rp.relink.UpdateSourceCheck
+          printf '\nforce-version-code-ignoring-abi=true\n' >> android/gradle.properties
           flutter build apk --release --no-pub --target-platform android-arm64 --split-per-abi
+          expected=$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging build/app/outputs/flutter-apk/app-arm64-v8a-release.apk > package.txt
+          grep -Fq "versionCode='$expected'" package.txt
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk unsigned.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

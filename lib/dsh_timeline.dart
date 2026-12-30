@@ -250,6 +250,7 @@ class _DshTimelineState extends State<DshTimeline> {
   String? _latestEditable, _lastTail;
   final _tailText = <String, String>{};
   final _inputsByTurn = <int, DshChatRow>{};
+  final _failedProcesses = <int, String>{};
   final _inputsByTail = <String, DshChatRow>{};
   final _tailByInput = <String, String>{};
 
@@ -346,6 +347,7 @@ class _DshTimelineState extends State<DshTimeline> {
     _lastTail = null;
     _tailText.clear();
     _inputsByTurn.clear();
+    _failedProcesses.clear();
     _inputsByTail.clear();
     _tailByInput.clear();
     _replyTimes.clear();
@@ -649,6 +651,22 @@ class _DshTimelineState extends State<DshTimeline> {
           addFailure(request);
         request = row!.kind == 'user' ? row.inputRequestId ?? row.key : null;
       }
+      if (row?.kind == 'turn-process' && row!.visible && request != null) {
+        final turn = row.processTurn;
+        if (turn != null &&
+            (row.failed ||
+                nodes?.turnFailure(turn) != null ||
+                widget.failures[request] != null) &&
+            nodes?.process(turn)?.hasReplyText == false) {
+          if (widget.failures.containsKey(request) &&
+              widget.failures[request] == null) {
+            (deletedTurns ??= {}).add(turn);
+            continue;
+          }
+          _failedProcesses[turn] = request;
+          if (actionInput != null) _inputsByTurn[turn] = actionInput;
+        }
+      }
       if (row != null &&
           (row.kind == 'turn-error' || row.kind == 'turn-max-tokens')) {
         if (row.visible) {
@@ -929,8 +947,20 @@ class _DshTimelineState extends State<DshTimeline> {
             };
           }
 
-          // An empty failed reply owns its retry action in the dialog. There
-          // must be no orphan retry button after the user deletes the hint.
+          ReplyMenu? processMenu(int? turn) {
+            final request = _failedProcesses[turn];
+            final dismiss = widget.onDismissFailure;
+            if (request == null || dismiss == null) return null;
+            return ReplyMenu.failure('处理中断', () => dismiss(request));
+          }
+
+          bool processToolbar(int? turn) {
+            final request = _failedProcesses[turn];
+            return request != null &&
+                !menuActions &&
+                !_failures.containsKey('failure:$request');
+          }
+
           final inputId = input?.inputRequestId ?? input?.key;
           final emptyFailure =
               inputId != null &&
@@ -967,6 +997,14 @@ class _DshTimelineState extends State<DshTimeline> {
               role: widget.role,
               details: row == null ? null : () => _failureDetails(row, failure),
               resend: pending,
+              showToolbar:
+                  nodes
+                      ?.process(
+                        row?.processTurn ??
+                            nodes.userInput(request)?.processTurn,
+                      )
+                      ?.hasReplyText !=
+                  true,
               onDelete: dismiss == null ? null : () => dismiss(request),
               onRetry: !latest
                   ? null
@@ -1126,7 +1164,10 @@ class _DshTimelineState extends State<DshTimeline> {
                               0);
           final retryingTools = nodes?.retryWithoutTools.value == true;
           final rows = retryIndex == null
-              ? leading + itemCount + echoes.length + (pendingHeading == null ? 0 : 1)
+              ? leading +
+                    itemCount +
+                    echoes.length +
+                    (pendingHeading == null ? 0 : 1)
               : leading + itemCount;
           return MessageTimeline(
             initialReadingOffset: initialOffset,
@@ -1309,7 +1350,9 @@ class _DshTimelineState extends State<DshTimeline> {
                 );
               }
               if (_assistantBubbles[key] case final bubble?) {
-                final target = _inputsByTurn[bubble.parts.last.turn];
+                final turn = bubble.parts.last.turn;
+                final target = _inputsByTurn[turn];
+                final failure = processMenu(turn);
                 final enableMenu =
                     actions &&
                     !_busy &&
@@ -1322,8 +1365,12 @@ class _DshTimelineState extends State<DshTimeline> {
                     widget.onQuote,
                     widget.role.name,
                   ),
-                  onRetry: enableMenu ? retryFor(target) : null,
-                  replyMenu: enableMenu ? _menuFor(target, null) : null,
+                  onRetry: enableMenu || failure != null && !_busy
+                      ? retryFor(target)
+                      : null,
+                  replyMenu:
+                      failure ?? (enableMenu ? _menuFor(target, null) : null),
+                  failureToolbar: failure != null && processToolbar(turn),
                   atTimelineEnd: lastMessage,
                   companion: widget.layout == ReplyMode.companion,
                   continuations: bubble.parts.skip(1).toList(growable: false),
@@ -1354,6 +1401,11 @@ class _DshTimelineState extends State<DshTimeline> {
                   key: rowKey,
                   companion: widget.layout == ReplyMode.companion,
                   process: process,
+                  failure: processMenu(row.processTurn),
+                  failureToolbar: processToolbar(row.processTurn),
+                  retry: _failedProcesses.containsKey(row.processTurn) && !_busy
+                      ? retryFor(_inputsByTurn[row.processTurn])
+                      : null,
                   display: widget.display,
                   role: widget.role,
                   rolePhoto: widget.rolePhoto,
@@ -2095,6 +2147,9 @@ class _DshReplyHeadingState extends State<_DshReplyHeading> {
 class _ProcessRow extends StatelessWidget {
   const _ProcessRow({
     super.key,
+    this.failure,
+    this.retry,
+    this.failureToolbar = false,
     required this.companion,
     required this.process,
     required this.display,
@@ -2109,6 +2164,9 @@ class _ProcessRow extends StatelessWidget {
   final ChatRole role;
   final ValueListenable<RolePhoto?>? rolePhoto;
   final bool showHeading;
+  final ReplyMenu? failure;
+  final VoidCallback? retry;
+  final bool failureToolbar;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -2117,6 +2175,12 @@ class _ProcessRow extends StatelessWidget {
         ? companion
               ? const SizedBox.shrink()
               : _processFrame(
+                  menu: failure == null
+                      ? null
+                      : MessageMenu(() => '', reply: failure, retry: retry),
+                  actions: failureToolbar && failure != null
+                      ? MessageReplyActions(reply: failure, retry: retry)
+                      : null,
                   display: display,
                   role: role,
                   rolePhoto: rolePhoto,
@@ -2128,6 +2192,8 @@ class _ProcessRow extends StatelessWidget {
 }
 
 Widget _processFrame({
+  MessageMenu? menu,
+  Widget? actions,
   required ChatDisplay display,
   required ChatRole role,
   ValueListenable<RolePhoto?>? rolePhoto,
@@ -2141,6 +2207,8 @@ Widget _processFrame({
     rolePhoto: rolePhoto,
     user: false,
     flatBody: true,
+    menu: menu,
+    actions: actions,
     showHeading: showHeading,
     body: Align(alignment: AlignmentDirectional.centerStart, child: child),
   ),

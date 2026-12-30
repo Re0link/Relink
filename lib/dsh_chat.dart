@@ -84,6 +84,10 @@ class DshChatRow {
   int? get processTurn => turn ?? turnLocation?['turn'] as int?;
   DshJson? get turnLocation =>
       (node['location'] as DshJson?)?['turn'] as DshJson?;
+  bool get failed => switch (turnLocation?['end']) {
+    {'data': {'reason': {'kind': 'error'}}} => true,
+    _ => false,
+  };
   bool get stopped => switch (turnLocation?['end']) {
     {'data': {'reason': {'kind': 'aborted' || 'interrupted'}}} => true,
     _ => false,
