@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Relink</string>
+    <string name="dsh_reply_channel">角色回复</string>
+    <string name="dsh_task_active">正在回复…</string>
+</resources>

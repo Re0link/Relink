@@ -1,0 +1,90 @@
+diff --git a/packages/flutter/lib/src/widgets/text_selection.dart b/packages/flutter/lib/src/widgets/text_selection.dart
+index 0df5c96d089..d1af3dbc56b 100644
+--- a/packages/flutter/lib/src/widgets/text_selection.dart
++++ b/packages/flutter/lib/src/widgets/text_selection.dart
+@@ -380,7 +380,7 @@ class TextSelectionOverlay {
+       onSelectionHandleTapped: onSelectionHandleTapped,
+       dragStartBehavior: dragStartBehavior,
+       toolbarLocation: renderObject.lastSecondaryTapDownPosition,
+-    );
++    ).._shouldRebuildHandles = () => _handlesVisible;
+   }
+ 
+   /// {@template flutter.widgets.SelectionOverlay.context}
+@@ -444,6 +444,9 @@ class TextSelectionOverlay {
+     }
+     _handlesVisible = visible;
+     _updateTextSelectionOverlayVisibilities();
++    if (visible) {
++      _selectionOverlay.markNeedsBuild();
++    }
+   }
+ 
+   /// {@macro flutter.widgets.SelectionOverlay.showHandles}
+@@ -607,6 +610,15 @@ class TextSelectionOverlay {
+   /// This is intended to be called when the [renderObject] may have changed its
+   /// text metrics (e.g. because the text was scrolled).
+   void updateForScroll() {
++    // RETIRE WHEN: the unpatched SDK passes the hidden selection handles test.
++    // Keyboard insets can change every frame. Hidden controls don't need fresh
++    // geometry until the show methods update it.
++    if (!handlesAreVisible &&
++        !toolbarIsVisible &&
++        !spellCheckToolbarIsVisible &&
++        !magnifierIsVisible) {
++      return;
++    }
+     _updateSelectionOverlay();
+     // This method may be called due to windows metrics changes. In that case,
+     // non of the properties in _selectionOverlay will change, but a rebuild is
+@@ -1716,6 +1728,21 @@ class SelectionOverlay {
+   }
+ 
+   bool _buildScheduled = false;
++  bool Function()? _shouldRebuildHandles;
++
++  void _rebuildEntries() {
++    // A toolbar can stay open after the editor hides its handles.
++    if (_shouldRebuildHandles?.call() ?? true) {
++      _handles?.start.markNeedsBuild();
++      _handles?.end.markNeedsBuild();
++    }
++    _toolbar?.markNeedsBuild();
++    if (_contextMenuController.isShown) {
++      _contextMenuController.markNeedsBuild();
++    } else if (_spellCheckToolbarController.isShown) {
++      _spellCheckToolbarController.markNeedsBuild();
++    }
++  }
+ 
+   /// Rebuilds the selection toolbar or handles if they are present.
+   void markNeedsBuild() {
+@@ -1731,26 +1758,10 @@ class SelectionOverlay {
+       _buildScheduled = true;
+       SchedulerBinding.instance.addPostFrameCallback((Duration duration) {
+         _buildScheduled = false;
+-        _handles?.start.markNeedsBuild();
+-        _handles?.end.markNeedsBuild();
+-        _toolbar?.markNeedsBuild();
+-        if (_contextMenuController.isShown) {
+-          _contextMenuController.markNeedsBuild();
+-        } else if (_spellCheckToolbarController.isShown) {
+-          _spellCheckToolbarController.markNeedsBuild();
+-        }
++        _rebuildEntries();
+       }, debugLabel: 'SelectionOverlay.markNeedsBuild');
+     } else {
+-      if (_handles != null) {
+-        _handles!.start.markNeedsBuild();
+-        _handles!.end.markNeedsBuild();
+-      }
+-      _toolbar?.markNeedsBuild();
+-      if (_contextMenuController.isShown) {
+-        _contextMenuController.markNeedsBuild();
+-      } else if (_spellCheckToolbarController.isShown) {
+-        _spellCheckToolbarController.markNeedsBuild();
+-      }
++      _rebuildEntries();
+     }
+   }
+ 

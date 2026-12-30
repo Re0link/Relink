@@ -1,0 +1,9 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -4030,4 +4030,4 @@
+ 	await service.await();
+ }
+ //#endregion
+-export { Config, JsonlCompressionSchema, JsonlSessionPersistence, apply, name };
++export { Config, JsonlCompressionSchema, JsonlSessionPersistence, SessionWriteLease, apply, name };

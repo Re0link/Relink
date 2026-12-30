@@ -1,0 +1,263 @@
+<style>
+:root{
+ --dsw-alias-label-primary:#101114;--dsw-alias-label-secondary:#666b73;--dsw-alias-label-tertiary:#83878e;
+ --dsw-alias-border-l2:#e2e3e7;--dsw-alias-border-l3:#eaecef;--dsw-alias-bg-layer-2:#fff;
+ --dsw-alias-bg-layer-1:#f5f6f8;--dsw-radius-md:10px;--dsw-radius-sm:6px;--dsw-radius-lg:14px;
+ --dsw-radius-xl:16px;--dsw-alias-state-business-primary:#396df6;
+ font:14px system-ui,sans-serif;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;
+}
+:root.dark{color-scheme:dark;--dsw-alias-label-primary:#fafafa;--dsw-alias-label-secondary:#b5b8bf;--dsw-alias-border-l2:#414249;--dsw-alias-border-l3:#303139;--dsw-alias-bg-layer-1:#292931;--dsw-alias-bg-layer-2:#111114}
+*{box-sizing:border-box}
+body{margin:0;padding:12px 22px 44px}
+.detail{max-width:960px;margin:auto}
+button,select,input{font:inherit;color:inherit;min-height:40px;padding:9px 13px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;max-width:100%}
+button{font-size:14px;cursor:pointer}
+.primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-2);border-color:transparent}
+button:disabled,input:disabled,select:disabled{opacity:.42}
+.badges span{display:inline-block;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:500;border-radius:20px;padding:3px 8px}
+.badges .lab{color:#4875ef;background:#eaf0ff}
+.description{font-size:15px}
+.sectionNavigation{margin-top:38px}
+.tabs{height:42px}
+.panel{padding:20px 0 0}
+[hidden]{display:none!important}
+label{display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.55;margin:0 0 15px}
+label.check{flex-direction:row;align-items:center;justify-content:space-between}
+input[type=checkbox]{min-height:22px;width:19px;accent-color:#346cf7}
+select,input{min-width:0;font-size:16px;width:100%;line-height:1.4}
+.note,dt,#notice{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:1.65}
+.note{margin:-5px 0 18px}
+#links{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+dd{margin:6px 0 16px;white-space:pre-line;font-size:14px}
+#notice{position:fixed;bottom:12px;left:22px;right:22px;padding:10px;background:var(--dsw-alias-bg-layer-1);border-radius:12px;text-align:center}
+button.picker{display:flex;align-items:center;justify-content:space-between;text-align:start;font-size:15px;gap:10px;line-height:1.5;min-height:44px}
+.picker::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-4px 3px 0 0;flex:none}
+body:has(dialog[open]){overflow:hidden}
+dialog{position:fixed;inset:auto;margin:0;padding:0;max-width:none;max-height:none;background:var(--dsw-alias-bg-layer-2);color:inherit;border:1px solid var(--dsw-alias-border-l2);border-radius:16px;box-shadow:0 8px 30px #0002;overflow:hidden}
+dialog::backdrop{background:#10141e38}
+dialog[open]{display:flex;flex-direction:column}
+dialog header{display:flex;align-items:center;padding-left:15px;justify-content:space-between;font-weight:500;border-bottom:1px solid var(--dsw-alias-border-l3)}
+dialog button{border:0;background:none;text-align:start;min-height:46px}
+dialog header button{font-size:24px;line-height:1;width:46px;text-align:center}
+#choices{padding:4px;overflow:auto;overscroll-behavior:contain}
+#choices button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;line-height:1.4;overflow-wrap:anywhere;font-size:15px}
+#choices button[aria-checked=true]{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-state-business-primary)}
+#choices button[aria-checked=true]::after{content:'✓';font-size:17px}
+#choices button:active{background:var(--dsw-alias-bg-layer-1)}
+</style>
+<main class="detail" hidden>
+ <div class="hero">
+  <div class="identity">
+   <span class="icon" aria-hidden="true"></span>
+   <div class="headingRow"><h3></h3><div class="badges"></div></div>
+   <p class="description"></p>
+   <div class="actions"><button id="toggle" hidden></button></div>
+  </div>
+  <div class="preview" hidden><div class="previewStage"><img alt=""></div></div>
+ </div>
+ <div class="sectionNavigation"><div class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" aria-controls="config"></button>
+  <button role="tab" aria-selected="false" aria-controls="version"></button>
+ </div></div>
+ <section class="panel" role="tabpanel" id="config">
+  <form><div id="fields"></div><button type="submit" class="primary" hidden></button></form>
+  <div id="links"></div>
+ </section>
+ <section class="panel" role="tabpanel" id="version" hidden><dl></dl></section>
+</main>
+<dialog aria-labelledby="menuTitle"><header><span id="menuTitle"></span><button type="button" autofocus>×</button></header><div id="choices" role="radiogroup"></div></dialog>
+<div role="status"  id="notice" hidden></div>
+<script>
+const $ = sel => document.querySelector(sel)
+const add = (parent, tag, text, cls) => {
+  const child = document.createElement(tag)
+  if (text != null) child.textContent = text
+  if (cls) child.className = cls
+  parent.append(child)
+  return child
+}
+let timeout
+function notice(text) {
+  clearTimeout(timeout)
+  $('#notice').textContent = text
+  $('#notice').hidden = false
+  timeout = setTimeout(() => $('#notice').hidden = true, 2400)
+}
+pluginSettings.ready.then(page => {
+  const t = page.labels
+  document.documentElement.lang = page.locale
+  document.documentElement.classList.toggle('dark',!!page.dark)
+  $('h3').textContent = page.title
+  $('.description').textContent = page.description
+  if (page.icon) {
+    const img = add($('.icon'),'img')
+    img.width = img.height = 36
+    img.src = page.icon
+  } else {
+    $('.icon').innerHTML='<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5283ff" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5h7M17.5 14v7"/></svg>'
+  }
+  $('.hero').dataset.hasPreview = String(!!page.preview)
+  if(page.preview) {
+    $('.preview img').src=page.preview
+    $('.preview').hidden=false
+  }
+  if(page.version) add($('.badges'),'span','v'+page.version)
+  if(page.experimental) add($('.badges'),'span',t['实验性'],'lab')
+  const tabs = [...document.querySelectorAll('[role=tab]')]
+  tabs.forEach((tab,i) => {
+    tab.textContent = t[i?'版本信息':'设置']
+    tab.onclick = () => tabs.forEach(item => {
+      item.setAttribute('aria-selected',String(item===tab))
+      document.getElementById(item.getAttribute('aria-controls')).hidden = item!==tab
+    })
+  })
+  for (const [title, value] of [['包名',page.id],['版本',page.version||t['内置']],['包含的组件',page.components]]) {
+    if(!value) continue
+    add($('dl'),'dt',t[title])
+    add($('dl'),'dd',value)
+  }
+  async function perform(fn) {
+    if ($('main').inert) return
+    $('main').inert=true
+    try { await fn() }
+    catch { if(!pending.size)render(); notice(t['操作失败，请重试']) }
+    finally { $('main').inert=false }
+  }
+  const toggle = $('#toggle')
+  function buttons() {
+    toggle.hidden=!page.editable
+    toggle.className=page.enabled?'':'primary'
+    toggle.textContent=t[page.enabled?'停用插件':'启用插件']
+    const links=$('#links')
+    links.replaceChildren()
+    page.actions.forEach((label,index)=>{
+      if(label===t['管理语音包'] && !page.form?.local)return
+      const btn=add(links,'button',label)
+      btn.onclick=()=>perform(()=>detailRequest('action',{index}))
+    })
+    if(page.enabled && page.custom) {
+      add(links,'button',t['打开设置'],'primary').onclick=()=>perform(()=>detailRequest('settings'))
+    }
+    if(!page.form&&!links.childElementCount)add(links,'p',t['暂无设置'],'note')
+  }
+  toggle.onclick=()=>perform(async()=>{
+    page.enabled=await detailRequest('toggle')
+    buttons()
+  })
+  const save=$('button[type=submit]')
+  save.textContent=t['保存']
+  const pending=new Map()
+  async function flush(){
+    for(const [key,value] of pending) {
+      page.form=await detailRequest('change',{key,value})
+      pending.delete(key)
+    }
+  }
+  const menu=$('dialog')
+  $('dialog header button').setAttribute('aria-label',t['关闭'] || '×')
+  function closeMenu(){
+    if(!menu.open)return
+    menu.close()
+    detailRequest('menu',{open:false})
+  }
+  $('dialog header button').onclick=closeMenu
+  window.addEventListener('dismissMenu',closeMenu)
+  menu.oncancel=e=>{e.preventDefault();closeMenu()}
+  menu.onclick=e=>{
+    if(e.target!==menu)return
+    const r=menu.getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMenu()
+  }
+  function choose(anchor,row){
+    const r=anchor.getBoundingClientRect()
+    const h=innerHeight
+    const w=Math.min(480,innerWidth-24,Math.max(285,r.width))
+    const below=h-r.bottom-18,above=r.top-18
+    const max=Math.min(420,Math.floor(h*.66))
+    const up=below<Math.min(max,56+row.choices.length*46)&&above>below
+    const centered=Math.max(above,below)<180
+    Object.assign(menu.style,{width:w+'px',left:Math.max(12,Math.min(innerWidth-w-12,r.left))+'px',
+      top:centered?'50%':up?'auto':(r.bottom+6)+'px',bottom:!centered&&up?(h-r.top+6)+'px':'auto',
+      transform:centered?'translateY(-50%)':'none',maxHeight:(centered?max:Math.min(max,up?above:below))+'px'})
+    $('#menuTitle').textContent=row.label
+    const choices=$('#choices')
+    choices.replaceChildren()
+    row.choices.forEach((text,index)=>{
+      const option=add(choices,'button',text)
+      option.type='button'
+      option.setAttribute('role','radio')
+      option.setAttribute('aria-checked',String(index===row.value))
+      option.disabled=index===row.missing
+      option.onclick=()=>{
+        closeMenu()
+        if(index===row.value)return
+        perform(async()=>{
+          await flush()
+          page.form=await detailRequest('change',{key:row.key,value:index})
+          render()
+        })
+      }
+    })
+    menu.showModal()
+    const checked=choices.children[row.value]
+    choices.scrollTop=checked?Math.max(0,checked.offsetTop-choices.clientHeight/2):0
+    detailRequest('menu',{open:true})
+  }
+  window.addEventListener('resize',closeMenu)
+  function render() {
+    buttons()
+    const form=page.form
+    if(!form)return
+    const fields=$('#fields')
+    fields.replaceChildren()
+    for(const row of form.rows){
+      if(row.type==='note'){add(fields,'p',row.label,'note');continue}
+      const label=add(fields,'label',row.label,row.type==='checkbox'?'check':'')
+      const select=row.type==='select'
+      if(select){
+        const button=add(label,'button',row.choices[row.value]??'—','picker')
+        button.type='button'
+        button.disabled=row.disabled
+        button.setAttribute('aria-haspopup','dialog')
+        button.onclick=()=>{if($('form').reportValidity())choose(button,row)}
+        continue
+      }
+      const el=add(label,'input')
+      {
+        el.type=row.type
+        if(row.type==='checkbox')el.checked=row.value
+        else{
+          el.value=row.value??''
+          el.required=true
+          if(row.type==='number'){el.min=row.min;el.max=row.max;el.step=1}
+          else el.pattern='[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*'
+        }
+      }
+      if(row.type==='checkbox'){
+        el.onchange=()=>perform(async()=>{
+          if(!$('form').reportValidity()){el.checked=row.value;return}
+          await flush()
+          page.form=await detailRequest('change',{key:row.key,value:el.checked})
+          render()
+        })
+      } else el.oninput=()=>{
+        pending.set(row.key,row.type==='number'?el.valueAsNumber:el.value)
+        save.disabled=false
+      }
+    }
+    save.hidden=!form.rows.some(row=>row.type!=='note')
+    save.disabled=!form.dirty
+  }
+  $('form').onsubmit=event=>{
+    event.preventDefault()
+    perform(async()=>{
+      await flush()
+      page.form=await detailRequest('save')
+      render()
+      if(!page.form.dirty)notice(t['已保存'])
+    })
+  }
+  render()
+  $('main').hidden=false
+}).catch(()=>detailRequest('failed'))
+</script>

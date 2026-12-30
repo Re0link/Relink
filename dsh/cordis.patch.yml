@@ -1,0 +1,3 @@
+- insert:
+    - id: relink-ui
+      name: '@relink/dsh-ui'

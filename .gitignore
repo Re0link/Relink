@@ -1,0 +1,15 @@
+.dart_tool/
+.idea/
+*.iml
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+.metadata.tmp
+build/
+coverage/
+android/local.properties
+android/.gradle/
+android/.kotlin/
+dsh/node_modules/
+dsh/lib/
+__pycache__/

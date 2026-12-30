@@ -1,0 +1,12 @@
+Relink Android ARM64 runtime
+
+The runtime preparation scripts, launcher, filesystem helpers and archive
+extractor in this directory adapt code from ElecKoi under the GNU Affero
+General Public License v3.0. See ../../LICENSE.
+https://github.com/eleckoi/ElecKoi/tree/34f8434d8a157a5f61020364d14405830d98c94f
+
+Modified by the Relink project on 2026-12-30 for standalone packaging,
+Relink's native interfaces, and local runtime archives.
+
+The packaged runtime includes per-component licenses and notices for
+glibc, Git and its dependencies, libarchive, Node.js and Ubuntu Base.

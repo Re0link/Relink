@@ -1,0 +1,2694 @@
+{
+  "dsh": "0.4.0-rc.2",
+  "frames": [
+    {
+      "type": "snapshot",
+      "header": {
+        "version": 4,
+        "id": "relink-replay",
+        "createdAt": 0,
+        "isSeeded": false
+      },
+      "cursor": 0,
+      "records": [
+        {
+          "type": "event",
+          "event": {
+            "type": "user/message",
+            "seq": 0,
+            "time": 0,
+            "surfaceOp": "append",
+            "data": {
+              "id": "history",
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "旧正文"
+                }
+              ],
+              "source": {
+                "kind": "user"
+              }
+            }
+          }
+        }
+      ],
+      "hasMore": false,
+      "projections": {
+        "asOfSeq": 0,
+        "values": {}
+      },
+      "assistantStream": {
+        "revision": 0
+      }
+    },
+    {
+      "type": "event",
+      "event": {
+        "type": "turn/start",
+        "seq": 1,
+        "time": 1,
+        "data": {
+          "turn": 1
+        }
+      }
+    },
+    {
+      "type": "event",
+      "event": {
+        "type": "step/start",
+        "seq": 2,
+        "time": 2,
+        "data": {
+          "turn": 1,
+          "step": 1
+        }
+      }
+    },
+    {
+      "type": "assistant-stream",
+      "frame": {
+        "type": "start",
+        "attemptId": "attempt-1",
+        "revision": 1,
+        "startedAfterSeq": 2,
+        "turn": 1,
+        "step": 1
+      }
+    },
+    {
+      "type": "assistant-stream",
+      "frame": {
+        "type": "chunk",
+        "attemptId": "attempt-1",
+        "revision": 2,
+        "index": 0,
+        "time": 3,
+        "chunk": {
+          "type": "block-start",
+          "index": 0,
+          "blockType": "text"
+        }
+      }
+    },
+    {
+      "type": "assistant-stream",
+      "frame": {
+        "type": "chunk",
+        "attemptId": "attempt-1",
+        "revision": 3,
+        "index": 1,
+        "time": 3,
+        "chunk": {
+          "type": "text-delta",
+          "index": 0,
+          "text": "第一段"
+        }
+      }
+    },
+    {
+      "type": "snapshot",
+      "header": {
+        "version": 4,
+        "id": "relink-replay",
+        "createdAt": 0,
+        "isSeeded": false
+      },
+      "cursor": 2,
+      "records": [
+        {
+          "type": "event",
+          "event": {
+            "type": "user/message",
+            "seq": 0,
+            "time": 0,
+            "surfaceOp": "append",
+            "data": {
+              "id": "history",
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "旧正文"
+                }
+              ],
+              "source": {
+                "kind": "user"
+              }
+            }
+          }
+        },
+        {
+          "type": "event",
+          "event": {
+            "type": "turn/start",
+            "seq": 1,
+            "time": 1,
+            "data": {
+              "turn": 1
+            }
+          }
+        },
+        {
+          "type": "event",
+          "event": {
+            "type": "step/start",
+            "seq": 2,
+            "time": 2,
+            "data": {
+              "turn": 1,
+              "step": 1
+            }
+          }
+        }
+      ],
+      "hasMore": false,
+      "projections": {
+        "asOfSeq": 2,
+        "values": {}
+      },
+      "assistantStream": {
+        "revision": 4,
+        "activeAttempt": {
+          "attemptId": "attempt-1",
+          "startedAfterSeq": 2,
+          "turn": 1,
+          "step": 1,
+          "nextIndex": 3,
+          "stream": [
+            {
+              "type": "chunk",
+              "time": 3,
+              "chunk": {
+                "type": "block-start",
+                "index": 0,
+                "blockType": "text"
+              }
+            },
+            {
+              "type": "text-chunks",
+              "time0": 3,
+              "index": 0,
+              "dt": [
+                1
+              ],
+              "texts": [
+                "第一段",
+                "，继续"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "assistant-stream",
+      "frame": {
+        "type": "chunk",
+        "attemptId": "attempt-1",
+        "revision": 5,
+        "index": 3,
+        "time": 5,
+        "chunk": {
+          "type": "text-delta",
+          "index": 0,
+          "text": "。"
+        }
+      }
+    },
+    {
+      "type": "event",
+      "event": {
+        "type": "assistant/message",
+        "seq": 3,
+        "time": 3,
+        "data": {
+          "turn": 1,
+          "step": 1,
+          "id": "saved",
+          "stream": [],
+          "message": {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "第一段，继续。"
+              }
+            ],
+            "source": {
+              "kind": "model",
+              "provider": "fixture",
+              "model": "fixture"
+            }
+          }
+        },
+        "surfaceOp": "append"
+      }
+    },
+    {
+      "type": "assistant-stream",
+      "frame": {
+        "type": "end",
+        "attemptId": "attempt-1",
+        "revision": 6,
+        "index": 4,
+        "outcome": {
+          "kind": "committed",
+          "eventType": "assistant/message",
+          "seq": 3
+        }
+      }
+    },
+    {
+      "type": "event",
+      "event": {
+        "type": "turn/end",
+        "seq": 4,
+        "time": 4,
+        "data": {
+          "turn": 1,
+          "reason": {
+            "kind": "completed"
+          }
+        }
+      }
+    }
+  ],
+  "actions": [
+    {
+      "stage": "snapshot",
+      "frameCount": 1,
+      "carrier": {
+        "cursor": {
+          "epoch": "replay",
+          "version": 4
+        },
+        "snapshot": {
+          "order": [
+            "13:input-messagehistory"
+          ],
+          "retryWithoutTools": false,
+          "goal": null,
+          "todos": [],
+          "contextMeter": null,
+          "messageReactions": {},
+          "flow": [
+            {
+              "kind": "node",
+              "key": "13:input-messagehistory"
+            }
+          ],
+          "groups": [],
+          "nodes": [
+            {
+              "node": {
+                "key": "13:input-messagehistory",
+                "kind": "user",
+                "id": "history",
+                "target": "chat",
+                "anchorSeq": 0,
+                "location": {
+                  "kind": "session"
+                },
+                "visibility": "visible",
+                "groupTree": "input",
+                "data": {
+                  "kind": "user",
+                  "messageId": "history",
+                  "seq": 0,
+                  "time": 0,
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "旧正文"
+                    }
+                  ],
+                  "source": {
+                    "kind": "user"
+                  }
+                }
+              },
+              "process": null,
+              "bottom": false
+            }
+          ],
+          "markdown": {},
+          "facts": {
+            "sessionId": "relink-replay",
+            "pendingSubmissions": [],
+            "running": false,
+            "subagent": null,
+            "removed": false,
+            "openState": "open",
+            "openError": null,
+            "hasMore": false,
+            "historyWasPartial": false,
+            "loadingOlder": false,
+            "historyLoadStatus": "idle",
+            "promptError": null,
+            "blank": true,
+            "lastAgentError": null,
+            "promptAttempted": false,
+            "awaitingFirstTurn": false
+          },
+          "openTurn": null,
+          "latestTurn": null
+        }
+      },
+      "expected": {
+        "order": [
+          "13:input-messagehistory"
+        ],
+        "rows": [
+          {
+            "node": {
+              "key": "13:input-messagehistory",
+              "kind": "user",
+              "id": "history",
+              "target": "chat",
+              "anchorSeq": 0,
+              "location": {
+                "kind": "session"
+              },
+              "visibility": "visible",
+              "groupTree": "input",
+              "data": {
+                "kind": "user",
+                "messageId": "history",
+                "seq": 0,
+                "time": 0,
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "旧正文"
+                  }
+                ],
+                "source": {
+                  "kind": "user"
+                }
+              }
+            },
+            "process": null,
+            "bottom": false
+          }
+        ]
+      }
+    },
+    {
+      "stage": "live",
+      "frameCount": 6,
+      "carrier": {
+        "cursor": {
+          "epoch": "replay",
+          "version": 7
+        },
+        "changes": [
+          {
+            "version": 5,
+            "order": [
+              "13:input-messagehistory",
+              "12:turn-process1"
+            ],
+            "flow": [
+              {
+                "kind": "node",
+                "key": "13:input-messagehistory"
+              },
+              {
+                "kind": "node",
+                "key": "12:turn-process1"
+              }
+            ],
+            "upserts": [
+              {
+                "node": {
+                  "key": "12:turn-process1",
+                  "kind": "turn-process",
+                  "id": "1",
+                  "target": "chat",
+                  "anchorSeq": 0.9,
+                  "location": {
+                    "kind": "turn",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "groupTree": "turn",
+                  "data": {
+                    "turn": 1,
+                    "controlAnchorSeq": 1,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 1,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": false,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true,
+                "processAlwaysOpen": true
+              }
+            ],
+            "removed": [],
+            "markdown": {},
+            "openTurn": 1,
+            "latestTurn": {
+              "id": 1,
+              "status": "open",
+              "reason": null
+            }
+          },
+          {
+            "version": 6,
+            "upserts": [
+              {
+                "node": {
+                  "key": "12:turn-process1",
+                  "kind": "turn-process",
+                  "id": "1",
+                  "target": "chat",
+                  "anchorSeq": 0.9,
+                  "location": {
+                    "kind": "turn",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "groupTree": "turn",
+                  "data": {
+                    "turn": 1,
+                    "controlAnchorSeq": 1,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 1,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": false,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true,
+                "processAlwaysOpen": true
+              }
+            ],
+            "removed": [],
+            "markdown": {},
+            "latestTurn": {
+              "id": 1,
+              "status": "open",
+              "reason": null
+            }
+          },
+          {
+            "version": 7,
+            "order": [
+              "13:input-messagehistory",
+              "12:turn-process1",
+              "14:assistant-step1:1"
+            ],
+            "flow": [
+              {
+                "kind": "node",
+                "key": "13:input-messagehistory"
+              },
+              {
+                "kind": "node",
+                "key": "12:turn-process1"
+              },
+              {
+                "kind": "node",
+                "key": "14:assistant-step1:1",
+                "groupPart": "response"
+              }
+            ],
+            "upserts": [
+              {
+                "node": {
+                  "key": "12:turn-process1",
+                  "kind": "turn-process",
+                  "id": "1",
+                  "target": "chat",
+                  "anchorSeq": 2.5666666666666664,
+                  "location": {
+                    "kind": "turn",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "groupTree": "turn",
+                  "data": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 2.6666666666666665,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 2.6666666666666665,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": true,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true,
+                "processAlwaysOpen": true
+              },
+              {
+                "node": {
+                  "key": "14:assistant-step1:1",
+                  "kind": "assistant-step",
+                  "id": "1:1",
+                  "target": "chat",
+                  "anchorSeq": 2.6666666666666665,
+                  "location": {
+                    "kind": "step",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    },
+                    "step": {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "data": {
+                    "status": "running",
+                    "turn": 1,
+                    "step": 1,
+                    "blocks": [
+                      {
+                        "kind": "text",
+                        "text": "第一段"
+                      }
+                    ],
+                    "time": 3
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 2.6666666666666665,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": true,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true
+              }
+            ],
+            "removed": [],
+            "markdown": {
+              "14:assistant-step1:1": [
+                {
+                  "index": 0,
+                  "retain": 0,
+                  "blocks": [
+                    {
+                      "key": 0,
+                      "type": "paragraph",
+                      "children": [
+                        {
+                          "type": "text",
+                          "value": "第一段"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "order": [
+          "13:input-messagehistory",
+          "12:turn-process1",
+          "14:assistant-step1:1"
+        ],
+        "rows": [
+          {
+            "node": {
+              "key": "13:input-messagehistory",
+              "kind": "user",
+              "id": "history",
+              "target": "chat",
+              "anchorSeq": 0,
+              "location": {
+                "kind": "session"
+              },
+              "visibility": "visible",
+              "groupTree": "input",
+              "data": {
+                "kind": "user",
+                "messageId": "history",
+                "seq": 0,
+                "time": 0,
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "旧正文"
+                  }
+                ],
+                "source": {
+                  "kind": "user"
+                }
+              }
+            },
+            "process": null,
+            "bottom": false
+          },
+          {
+            "node": {
+              "key": "12:turn-process1",
+              "kind": "turn-process",
+              "id": "1",
+              "target": "chat",
+              "anchorSeq": 2.5666666666666664,
+              "location": {
+                "kind": "turn",
+                "turn": {
+                  "turn": 1,
+                  "start": {
+                    "type": "turn/start",
+                    "seq": 1,
+                    "time": 1,
+                    "data": {
+                      "turn": 1
+                    }
+                  },
+                  "status": "open",
+                  "steps": [
+                    {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  ],
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                }
+              },
+              "visibility": "visible",
+              "groupTree": "turn",
+              "data": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 2.6666666666666665,
+                "answerAnchorSeq": null,
+                "answerStep": null,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              }
+            },
+            "process": {
+              "turn": 1,
+              "spec": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 2.6666666666666665,
+                "answerAnchorSeq": null,
+                "answerStep": null,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              },
+              "turnStarted": true,
+              "turnClosed": false,
+              "hasExternalProcess": true,
+              "hasNonReplyProcess": false,
+              "hasInterleavedInput": false
+            },
+            "bottom": true,
+            "processAlwaysOpen": true
+          },
+          {
+            "node": {
+              "key": "14:assistant-step1:1",
+              "kind": "assistant-step",
+              "id": "1:1",
+              "target": "chat",
+              "anchorSeq": 2.6666666666666665,
+              "location": {
+                "kind": "step",
+                "turn": {
+                  "turn": 1,
+                  "start": {
+                    "type": "turn/start",
+                    "seq": 1,
+                    "time": 1,
+                    "data": {
+                      "turn": 1
+                    }
+                  },
+                  "status": "open",
+                  "steps": [
+                    {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  ],
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                },
+                "step": {
+                  "turn": 1,
+                  "step": 1,
+                  "start": {
+                    "type": "step/start",
+                    "seq": 2,
+                    "time": 2,
+                    "data": {
+                      "turn": 1,
+                      "step": 1
+                    }
+                  },
+                  "status": "open",
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                }
+              },
+              "visibility": "visible",
+              "data": {
+                "status": "running",
+                "turn": 1,
+                "step": 1,
+                "blocks": [
+                  {
+                    "kind": "text",
+                    "text": "第一段"
+                  }
+                ],
+                "time": 3
+              }
+            },
+            "process": {
+              "turn": 1,
+              "spec": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 2.6666666666666665,
+                "answerAnchorSeq": null,
+                "answerStep": null,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              },
+              "turnStarted": true,
+              "turnClosed": false,
+              "hasExternalProcess": true,
+              "hasNonReplyProcess": false,
+              "hasInterleavedInput": false
+            },
+            "bottom": true
+          }
+        ]
+      }
+    },
+    {
+      "stage": "reconnected",
+      "frameCount": 7,
+      "carrier": {
+        "cursor": {
+          "epoch": "replay",
+          "version": 8
+        },
+        "changes": [
+          {
+            "version": 8,
+            "order": [
+              "13:input-messagehistory",
+              "12:turn-process1",
+              "14:assistant-step1:1"
+            ],
+            "upserts": [
+              {
+                "node": {
+                  "key": "13:input-messagehistory",
+                  "kind": "user",
+                  "id": "history",
+                  "target": "chat",
+                  "anchorSeq": 0,
+                  "location": {
+                    "kind": "session"
+                  },
+                  "visibility": "visible",
+                  "groupTree": "input",
+                  "data": {
+                    "kind": "user",
+                    "messageId": "history",
+                    "seq": 0,
+                    "time": 0,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "旧正文"
+                      }
+                    ],
+                    "source": {
+                      "kind": "user"
+                    }
+                  }
+                },
+                "process": null,
+                "bottom": false
+              },
+              {
+                "node": {
+                  "key": "12:turn-process1",
+                  "kind": "turn-process",
+                  "id": "1",
+                  "target": "chat",
+                  "anchorSeq": 2.5666666666666664,
+                  "location": {
+                    "kind": "turn",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "groupTree": "turn",
+                  "data": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 2.6666666666666665,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 2.6666666666666665,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": true,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true,
+                "processAlwaysOpen": true
+              },
+              {
+                "node": {
+                  "key": "14:assistant-step1:1",
+                  "kind": "assistant-step",
+                  "id": "1:1",
+                  "target": "chat",
+                  "anchorSeq": 2.6666666666666665,
+                  "location": {
+                    "kind": "step",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    },
+                    "step": {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "data": {
+                    "status": "running",
+                    "turn": 1,
+                    "step": 1,
+                    "blocks": [
+                      {
+                        "kind": "text",
+                        "text": {
+                          "retain": 3,
+                          "append": "，继续"
+                        }
+                      }
+                    ],
+                    "time": 3
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 2.6666666666666665,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": true,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true
+              }
+            ],
+            "removed": [],
+            "markdown": {
+              "14:assistant-step1:1": [
+                {
+                  "index": 0,
+                  "retain": 0,
+                  "blocks": [
+                    {
+                      "key": 0,
+                      "type": "paragraph",
+                      "children": [
+                        {
+                          "type": "text",
+                          "value": {
+                            "retain": 3,
+                            "append": "，继续"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "facts": {
+              "sessionId": "relink-replay",
+              "pendingSubmissions": [],
+              "running": false,
+              "subagent": null,
+              "removed": false,
+              "openState": "open",
+              "openError": null,
+              "hasMore": false,
+              "historyWasPartial": false,
+              "loadingOlder": false,
+              "historyLoadStatus": "idle",
+              "promptError": null,
+              "blank": true,
+              "lastAgentError": null,
+              "promptAttempted": false,
+              "awaitingFirstTurn": false
+            }
+          }
+        ]
+      },
+      "expected": {
+        "order": [
+          "13:input-messagehistory",
+          "12:turn-process1",
+          "14:assistant-step1:1"
+        ],
+        "rows": [
+          {
+            "node": {
+              "key": "13:input-messagehistory",
+              "kind": "user",
+              "id": "history",
+              "target": "chat",
+              "anchorSeq": 0,
+              "location": {
+                "kind": "session"
+              },
+              "visibility": "visible",
+              "groupTree": "input",
+              "data": {
+                "kind": "user",
+                "messageId": "history",
+                "seq": 0,
+                "time": 0,
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "旧正文"
+                  }
+                ],
+                "source": {
+                  "kind": "user"
+                }
+              }
+            },
+            "process": null,
+            "bottom": false
+          },
+          {
+            "node": {
+              "key": "12:turn-process1",
+              "kind": "turn-process",
+              "id": "1",
+              "target": "chat",
+              "anchorSeq": 2.5666666666666664,
+              "location": {
+                "kind": "turn",
+                "turn": {
+                  "turn": 1,
+                  "start": {
+                    "type": "turn/start",
+                    "seq": 1,
+                    "time": 1,
+                    "data": {
+                      "turn": 1
+                    }
+                  },
+                  "status": "open",
+                  "steps": [
+                    {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  ],
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                }
+              },
+              "visibility": "visible",
+              "groupTree": "turn",
+              "data": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 2.6666666666666665,
+                "answerAnchorSeq": null,
+                "answerStep": null,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              }
+            },
+            "process": {
+              "turn": 1,
+              "spec": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 2.6666666666666665,
+                "answerAnchorSeq": null,
+                "answerStep": null,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              },
+              "turnStarted": true,
+              "turnClosed": false,
+              "hasExternalProcess": true,
+              "hasNonReplyProcess": false,
+              "hasInterleavedInput": false
+            },
+            "bottom": true,
+            "processAlwaysOpen": true
+          },
+          {
+            "node": {
+              "key": "14:assistant-step1:1",
+              "kind": "assistant-step",
+              "id": "1:1",
+              "target": "chat",
+              "anchorSeq": 2.6666666666666665,
+              "location": {
+                "kind": "step",
+                "turn": {
+                  "turn": 1,
+                  "start": {
+                    "type": "turn/start",
+                    "seq": 1,
+                    "time": 1,
+                    "data": {
+                      "turn": 1
+                    }
+                  },
+                  "status": "open",
+                  "steps": [
+                    {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  ],
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                },
+                "step": {
+                  "turn": 1,
+                  "step": 1,
+                  "start": {
+                    "type": "step/start",
+                    "seq": 2,
+                    "time": 2,
+                    "data": {
+                      "turn": 1,
+                      "step": 1
+                    }
+                  },
+                  "status": "open",
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                }
+              },
+              "visibility": "visible",
+              "data": {
+                "status": "running",
+                "turn": 1,
+                "step": 1,
+                "blocks": [
+                  {
+                    "kind": "text",
+                    "text": "第一段，继续"
+                  }
+                ],
+                "time": 3
+              }
+            },
+            "process": {
+              "turn": 1,
+              "spec": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 2.6666666666666665,
+                "answerAnchorSeq": null,
+                "answerStep": null,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              },
+              "turnStarted": true,
+              "turnClosed": false,
+              "hasExternalProcess": true,
+              "hasNonReplyProcess": false,
+              "hasInterleavedInput": false
+            },
+            "bottom": true
+          }
+        ]
+      }
+    },
+    {
+      "stage": "committed",
+      "frameCount": 11,
+      "carrier": {
+        "cursor": {
+          "epoch": "replay",
+          "version": 11
+        },
+        "changes": [
+          {
+            "version": 9,
+            "upserts": [
+              {
+                "node": {
+                  "key": "14:assistant-step1:1",
+                  "kind": "assistant-step",
+                  "id": "1:1",
+                  "target": "chat",
+                  "anchorSeq": 2.6666666666666665,
+                  "location": {
+                    "kind": "step",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    },
+                    "step": {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "data": {
+                    "status": "running",
+                    "turn": 1,
+                    "step": 1,
+                    "blocks": [
+                      {
+                        "kind": "text",
+                        "text": {
+                          "retain": 6,
+                          "append": "。"
+                        }
+                      }
+                    ],
+                    "time": 3
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 2.6666666666666665,
+                    "answerAnchorSeq": null,
+                    "answerStep": null,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": true,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true
+              }
+            ],
+            "removed": [],
+            "markdown": {
+              "14:assistant-step1:1": [
+                {
+                  "index": 0,
+                  "retain": 0,
+                  "blocks": [
+                    {
+                      "key": 0,
+                      "type": "paragraph",
+                      "children": [
+                        {
+                          "type": "text",
+                          "value": {
+                            "retain": 6,
+                            "append": "。"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "version": 10,
+            "upserts": [
+              {
+                "node": {
+                  "key": "14:assistant-step1:1",
+                  "kind": "assistant-step",
+                  "id": "1:1",
+                  "target": "chat",
+                  "anchorSeq": 2.6666666666666665,
+                  "location": {
+                    "kind": "step",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    },
+                    "step": {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "data": {
+                    "status": "settled",
+                    "turn": 1,
+                    "step": 1,
+                    "blocks": [
+                      {
+                        "kind": "text",
+                        "text": {
+                          "retain": 7,
+                          "append": ""
+                        }
+                      }
+                    ],
+                    "time": 3,
+                    "finalNode": {
+                      "kind": "assistant",
+                      "seq": 3,
+                      "time": 3,
+                      "turn": 1,
+                      "step": 1,
+                      "blocks": [
+                        {
+                          "kind": "text",
+                          "text": "第一段，继续。"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": 3,
+                    "answerStep": 1,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": false,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true
+              },
+              {
+                "node": {
+                  "key": "12:turn-process1",
+                  "kind": "turn-process",
+                  "id": "1",
+                  "target": "chat",
+                  "anchorSeq": 2.5666666666666664,
+                  "location": {
+                    "kind": "turn",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "status": "open",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "groupTree": "turn",
+                  "data": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": 3,
+                    "answerStep": 1,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": 3,
+                    "answerStep": 1,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": false,
+                  "hasExternalProcess": false,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true,
+                "processAlwaysOpen": true
+              }
+            ],
+            "removed": [],
+            "markdown": {
+              "14:assistant-step1:1": [
+                {
+                  "index": 0,
+                  "retain": 0,
+                  "blocks": [
+                    {
+                      "key": 0,
+                      "type": "paragraph",
+                      "children": [
+                        {
+                          "type": "text",
+                          "value": "第一段，继续。"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "version": 11,
+            "order": [
+              "13:input-messagehistory",
+              "12:turn-process1",
+              "14:assistant-step1:1",
+              "9:turn-tail1"
+            ],
+            "flow": [
+              {
+                "kind": "node",
+                "key": "13:input-messagehistory"
+              },
+              {
+                "kind": "node",
+                "key": "12:turn-process1"
+              },
+              {
+                "kind": "node",
+                "key": "14:assistant-step1:1",
+                "groupPart": "response"
+              },
+              {
+                "kind": "node",
+                "key": "9:turn-tail1"
+              }
+            ],
+            "upserts": [
+              {
+                "node": {
+                  "key": "12:turn-process1",
+                  "kind": "turn-process",
+                  "id": "1",
+                  "target": "chat",
+                  "anchorSeq": 2.5666666666666664,
+                  "location": {
+                    "kind": "turn",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "end": {
+                        "type": "turn/end",
+                        "seq": 4,
+                        "time": 4,
+                        "data": {
+                          "turn": 1,
+                          "reason": {
+                            "kind": "completed"
+                          }
+                        }
+                      },
+                      "status": "closed",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "groupTree": "turn",
+                  "data": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": 3,
+                    "answerStep": 1,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": 3,
+                    "answerStep": 1,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": true,
+                  "hasExternalProcess": false,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true,
+                "processAlwaysOpen": false
+              },
+              {
+                "node": {
+                  "key": "14:assistant-step1:1",
+                  "kind": "assistant-step",
+                  "id": "1:1",
+                  "target": "chat",
+                  "anchorSeq": 2.6666666666666665,
+                  "location": {
+                    "kind": "step",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "end": {
+                        "type": "turn/end",
+                        "seq": 4,
+                        "time": 4,
+                        "data": {
+                          "turn": 1,
+                          "reason": {
+                            "kind": "completed"
+                          }
+                        }
+                      },
+                      "status": "closed",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    },
+                    "step": {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "data": {
+                    "status": "settled",
+                    "turn": 1,
+                    "step": 1,
+                    "blocks": [
+                      {
+                        "kind": "text",
+                        "text": {
+                          "retain": 7,
+                          "append": ""
+                        }
+                      }
+                    ],
+                    "time": 3,
+                    "finalNode": {
+                      "kind": "assistant",
+                      "seq": 3,
+                      "time": 3,
+                      "turn": 1,
+                      "step": 1,
+                      "blocks": [
+                        {
+                          "kind": "text",
+                          "text": "第一段，继续。"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": 3,
+                    "answerStep": 1,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": true,
+                  "hasExternalProcess": false,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true
+              },
+              {
+                "node": {
+                  "key": "9:turn-tail1",
+                  "kind": "turn-tail",
+                  "id": "1",
+                  "target": "chat",
+                  "anchorSeq": 4.1,
+                  "location": {
+                    "kind": "turn",
+                    "turn": {
+                      "turn": 1,
+                      "start": {
+                        "type": "turn/start",
+                        "seq": 1,
+                        "time": 1,
+                        "data": {
+                          "turn": 1
+                        }
+                      },
+                      "end": {
+                        "type": "turn/end",
+                        "seq": 4,
+                        "time": 4,
+                        "data": {
+                          "turn": 1,
+                          "reason": {
+                            "kind": "completed"
+                          }
+                        }
+                      },
+                      "status": "closed",
+                      "steps": [
+                        {
+                          "turn": 1,
+                          "step": 1,
+                          "start": {
+                            "type": "step/start",
+                            "seq": 2,
+                            "time": 2,
+                            "data": {
+                              "turn": 1,
+                              "step": 1
+                            }
+                          },
+                          "status": "open",
+                          "data": {
+                            "entries": {},
+                            "sources": {},
+                            "dirtyKeys": {}
+                          }
+                        }
+                      ],
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  },
+                  "visibility": "visible",
+                  "groupTree": "turn",
+                  "data": {
+                    "turn": 1,
+                    "seq": 4,
+                    "time": 4,
+                    "closing": {
+                      "status": "settled",
+                      "turn": 1,
+                      "step": 1,
+                      "blocks": [
+                        {
+                          "kind": "text",
+                          "text": "第一段，继续。"
+                        }
+                      ],
+                      "time": 3,
+                      "finalNode": {
+                        "kind": "assistant",
+                        "seq": 3,
+                        "time": 3,
+                        "turn": 1,
+                        "step": 1,
+                        "blocks": [
+                          {
+                            "kind": "text",
+                            "text": "第一段，继续。"
+                          }
+                        ]
+                      }
+                    },
+                    "branchUnavailable": false
+                  }
+                },
+                "process": {
+                  "turn": 1,
+                  "spec": {
+                    "turn": 1,
+                    "controlAnchorSeq": 2.6666666666666665,
+                    "processStartSeq": 1,
+                    "answerAnchorSeq": 3,
+                    "answerStep": 1,
+                    "inlineReasoning": false,
+                    "messageCount": 0,
+                    "toolCallCount": 0,
+                    "subagentCount": 0
+                  },
+                  "turnStarted": true,
+                  "turnClosed": true,
+                  "hasExternalProcess": false,
+                  "hasNonReplyProcess": false,
+                  "hasInterleavedInput": false
+                },
+                "bottom": true
+              }
+            ],
+            "removed": [],
+            "markdown": {},
+            "openTurn": null,
+            "latestTurn": {
+              "id": 1,
+              "status": "closed",
+              "reason": {
+                "kind": "completed"
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "order": [
+          "13:input-messagehistory",
+          "12:turn-process1",
+          "14:assistant-step1:1",
+          "9:turn-tail1"
+        ],
+        "rows": [
+          {
+            "node": {
+              "key": "13:input-messagehistory",
+              "kind": "user",
+              "id": "history",
+              "target": "chat",
+              "anchorSeq": 0,
+              "location": {
+                "kind": "session"
+              },
+              "visibility": "visible",
+              "groupTree": "input",
+              "data": {
+                "kind": "user",
+                "messageId": "history",
+                "seq": 0,
+                "time": 0,
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "旧正文"
+                  }
+                ],
+                "source": {
+                  "kind": "user"
+                }
+              }
+            },
+            "process": null,
+            "bottom": false
+          },
+          {
+            "node": {
+              "key": "12:turn-process1",
+              "kind": "turn-process",
+              "id": "1",
+              "target": "chat",
+              "anchorSeq": 2.5666666666666664,
+              "location": {
+                "kind": "turn",
+                "turn": {
+                  "turn": 1,
+                  "start": {
+                    "type": "turn/start",
+                    "seq": 1,
+                    "time": 1,
+                    "data": {
+                      "turn": 1
+                    }
+                  },
+                  "end": {
+                    "type": "turn/end",
+                    "seq": 4,
+                    "time": 4,
+                    "data": {
+                      "turn": 1,
+                      "reason": {
+                        "kind": "completed"
+                      }
+                    }
+                  },
+                  "status": "closed",
+                  "steps": [
+                    {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  ],
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                }
+              },
+              "visibility": "visible",
+              "groupTree": "turn",
+              "data": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 1,
+                "answerAnchorSeq": 3,
+                "answerStep": 1,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              }
+            },
+            "process": {
+              "turn": 1,
+              "spec": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 1,
+                "answerAnchorSeq": 3,
+                "answerStep": 1,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              },
+              "turnStarted": true,
+              "turnClosed": true,
+              "hasExternalProcess": false,
+              "hasNonReplyProcess": false,
+              "hasInterleavedInput": false
+            },
+            "bottom": true,
+            "processAlwaysOpen": false
+          },
+          {
+            "node": {
+              "key": "14:assistant-step1:1",
+              "kind": "assistant-step",
+              "id": "1:1",
+              "target": "chat",
+              "anchorSeq": 2.6666666666666665,
+              "location": {
+                "kind": "step",
+                "turn": {
+                  "turn": 1,
+                  "start": {
+                    "type": "turn/start",
+                    "seq": 1,
+                    "time": 1,
+                    "data": {
+                      "turn": 1
+                    }
+                  },
+                  "end": {
+                    "type": "turn/end",
+                    "seq": 4,
+                    "time": 4,
+                    "data": {
+                      "turn": 1,
+                      "reason": {
+                        "kind": "completed"
+                      }
+                    }
+                  },
+                  "status": "closed",
+                  "steps": [
+                    {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  ],
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                },
+                "step": {
+                  "turn": 1,
+                  "step": 1,
+                  "start": {
+                    "type": "step/start",
+                    "seq": 2,
+                    "time": 2,
+                    "data": {
+                      "turn": 1,
+                      "step": 1
+                    }
+                  },
+                  "status": "open",
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                }
+              },
+              "visibility": "visible",
+              "data": {
+                "status": "settled",
+                "turn": 1,
+                "step": 1,
+                "blocks": [
+                  {
+                    "kind": "text",
+                    "text": "第一段，继续。"
+                  }
+                ],
+                "time": 3,
+                "finalNode": {
+                  "kind": "assistant",
+                  "seq": 3,
+                  "time": 3,
+                  "turn": 1,
+                  "step": 1,
+                  "blocks": [
+                    {
+                      "kind": "text",
+                      "text": "第一段，继续。"
+                    }
+                  ]
+                }
+              }
+            },
+            "process": {
+              "turn": 1,
+              "spec": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 1,
+                "answerAnchorSeq": 3,
+                "answerStep": 1,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              },
+              "turnStarted": true,
+              "turnClosed": true,
+              "hasExternalProcess": false,
+              "hasNonReplyProcess": false,
+              "hasInterleavedInput": false
+            },
+            "bottom": true
+          },
+          {
+            "node": {
+              "key": "9:turn-tail1",
+              "kind": "turn-tail",
+              "id": "1",
+              "target": "chat",
+              "anchorSeq": 4.1,
+              "location": {
+                "kind": "turn",
+                "turn": {
+                  "turn": 1,
+                  "start": {
+                    "type": "turn/start",
+                    "seq": 1,
+                    "time": 1,
+                    "data": {
+                      "turn": 1
+                    }
+                  },
+                  "end": {
+                    "type": "turn/end",
+                    "seq": 4,
+                    "time": 4,
+                    "data": {
+                      "turn": 1,
+                      "reason": {
+                        "kind": "completed"
+                      }
+                    }
+                  },
+                  "status": "closed",
+                  "steps": [
+                    {
+                      "turn": 1,
+                      "step": 1,
+                      "start": {
+                        "type": "step/start",
+                        "seq": 2,
+                        "time": 2,
+                        "data": {
+                          "turn": 1,
+                          "step": 1
+                        }
+                      },
+                      "status": "open",
+                      "data": {
+                        "entries": {},
+                        "sources": {},
+                        "dirtyKeys": {}
+                      }
+                    }
+                  ],
+                  "data": {
+                    "entries": {},
+                    "sources": {},
+                    "dirtyKeys": {}
+                  }
+                }
+              },
+              "visibility": "visible",
+              "groupTree": "turn",
+              "data": {
+                "turn": 1,
+                "seq": 4,
+                "time": 4,
+                "closing": {
+                  "status": "settled",
+                  "turn": 1,
+                  "step": 1,
+                  "blocks": [
+                    {
+                      "kind": "text",
+                      "text": "第一段，继续。"
+                    }
+                  ],
+                  "time": 3,
+                  "finalNode": {
+                    "kind": "assistant",
+                    "seq": 3,
+                    "time": 3,
+                    "turn": 1,
+                    "step": 1,
+                    "blocks": [
+                      {
+                        "kind": "text",
+                        "text": "第一段，继续。"
+                      }
+                    ]
+                  }
+                },
+                "branchUnavailable": false
+              }
+            },
+            "process": {
+              "turn": 1,
+              "spec": {
+                "turn": 1,
+                "controlAnchorSeq": 2.6666666666666665,
+                "processStartSeq": 1,
+                "answerAnchorSeq": 3,
+                "answerStep": 1,
+                "inlineReasoning": false,
+                "messageCount": 0,
+                "toolCallCount": 0,
+                "subagentCount": 0
+              },
+              "turnStarted": true,
+              "turnClosed": true,
+              "hasExternalProcess": false,
+              "hasNonReplyProcess": false,
+              "hasInterleavedInput": false
+            },
+            "bottom": true
+          }
+        ]
+      }
+    }
+  ]
+}

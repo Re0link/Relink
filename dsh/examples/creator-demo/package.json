@@ -1,0 +1,9 @@
+{
+  "name": "@relink/creator-demo",
+  "version": "1.0.0",
+  "description": "Relink 离线像素样例",
+  "type": "module",
+  "exports": { ".": "./index.js", "./package.json": "./package.json" },
+  "engines": { "dsh": "0.4.0-rc.2" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

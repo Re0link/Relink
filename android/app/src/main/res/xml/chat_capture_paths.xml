@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="chat-capture" path="chat-captures/" />
+    <cache-path name="version-updates" path="updates/" />
+    <cache-path name="sticker-clipboard" path="sticker-clipboard/" />
+</paths>

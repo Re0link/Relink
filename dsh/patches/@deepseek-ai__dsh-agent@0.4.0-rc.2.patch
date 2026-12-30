@@ -1,0 +1,51 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -589,15 +589,34 @@
+ 			};
+ 		}, "agents.setFactory()");
+ 	}
++	// RETIRE WHEN: the registry exposes admission before the owned factory opens its writer.
++	activationAdmissions = new Set();
++	admitActivation(admission) {
++		return this.ctx.effect(() => {
++			this.activationAdmissions.add(admission);
++			return () => { this.activationAdmissions.delete(admission); };
++		}, "agents.admitActivation()");
++	}
+ 	requireFactory() {
+ 		if (this.factory === void 0) throw new Error(NO_FACTORY_MESSAGE);
+ 		return this.factory;
+ 	}
+ 	/** Call the original method with exactly one Cordis receiver bound to the caller's fiber. */
+-	start({ target }, request) {
++	async start({ target }, request) {
+ 		const ownerCtx = this.ctx;
+ 		const receiver = getTraceable(ownerCtx, target);
+-		return Reflect.apply(target.start, receiver, [ownerCtx, request]);
++		const id = request.kind === "data" ? request.data.header.id : request.sessionId;
++		let delegated = false;
++		const start = () => {
++			delegated = true;
++			return Reflect.apply(target.start, receiver, [ownerCtx, request]);
++		};
++		try {
++			return await [...this.activationAdmissions].reduceRight((next, admit) => () => admit(id, next), start)();
++		} catch (error) {
++			if (!delegated && request.kind === "data") await request.data.close().catch(() => {});
++			throw error;
++		}
+ 	}
+ 	/**
+ 	* Start an empty Session and announce `startup`. The registry assigns an ID when omitted.
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -203,6 +203,7 @@
+      *   yield it directly — exact identity nests the teardown in order.
+      */
+     setFactory(factory: AgentFactory): () => void;
++    admitActivation(admission: (sessionId: SessionId, proceed: () => Promise<AgentHandle>) => Promise<AgentHandle>): () => void;
+     private requireFactory;
+     /** Call the original method with exactly one Cordis receiver bound to the caller's fiber. */
+     private start;

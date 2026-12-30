@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "id": "relink-moonlit",
+  "name": "月光信笺",
+  "styles": {
+    "composer": {
+      "dock": {
+        "name": "月光蓝",
+        "surface": {
+          "light": "#E8EAF3",
+          "dark": "#232633"
+        },
+        "field": {
+          "light": "#FCF9FF",
+          "dark": "#313547"
+        }
+      },
+      "float": {
+        "name": "月光紫",
+        "surface": {
+          "light": "#F4F2FA",
+          "dark": "#292A3B"
+        }
+      }
+    },
+    "userBubble": {
+      "lilac": {
+        "name": "暮紫",
+        "surface": {
+          "light": "#ECE5F8",
+          "dark": "#3B334A"
+        },
+        "radius": 16
+      }
+    },
+    "replyBubble": {
+      "mist": {
+        "name": "晨雾",
+        "surface": {
+          "light": "#EDF1FA",
+          "dark": "#303546"
+        },
+        "radius": 16
+      }
+    },
+    "frame": {
+      "star": {
+        "name": "双星",
+        "png": "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAAJ1UlEQVR42u3dP5MTVxaG8aNbQ0S2RQTO/Q022GAInJjQgYkpnEDuj0EOCRQxDhzihIAJHPANnIMjFxkRrtIGW5rVaiVNd+uq+/75PVWUB4wN09L73HNO972KAAAAAAAAAAAAAAAAERHPX12ta/8ekpcR6BcCAAgAwJTyv/Y24MJL2SbPXr7L/sb8+afvVq5sWxCAgGf7MwmCANBA0HP/XYmBANBg4Kd+T4RQDl4IgV+c2oSwGfw9eXgvXrz5FBERTx9frlQAEPoTr4fqgACE3nUiAwIQ+lN49OB+9v/n67fvycAMACUE/xwBr0EQJYjg+aur9ZOH965//uLNp2pnAARQQehLDHsJUlhCBtsDwG0BRNQ5CNQCFBj8HIG/c/ci+5vxrz//Xp/6veQUwubaaw8IoOrgTw38OUI+9c8bKodzCIEICKC64I8J/dxBzymHm8SwfR1OlQERmAEUHfyhoa8h8OduI3JUBrlFsK//r30OoAIoJPgth/7Q93lMBptrdooIVAQEsFjwbwp9L4Efcw32CSFHi0AE4UCQucL/6MH9o+G/c/diJfzTrs1N19bTmCqARYNvtZ+nTTilPVANhCGg4EdTw8NT5gRDRXBsABgVDwIvhH9a+A8FX+jnrwpOrQh6rgYuBF/wa5VBLhH03BashF/wW20PplQE2xLYPfH3WPm/2wZsKL0dWAm/4BPBf7m9uhVjQ1+zDFaCPy78gl+nCA5JYDfwp4Z+qAxKEcJK+AW/NxHkXOVrrw5Wwq/c70ECv/z2++KhL1EGK8G36vdWDZQgAxWA8KOAlmBXBmYAnZf8gt/3kNBdAOGHOwWTZeA5gArDL/hEMPR2ob0AFYffqo99r/+2BHIcRBLOAxB+1HswSe1HsXfTAkwNv+BjSktwrA2o9UzAJPzA4fdH65VAEn6gXwkk4QfySaC2cwdTa+Hfd3Ck8GPOT16qSQKr1sIv+IgZNhXt+3DQL+uvUdonGTdRAQg/aqwGaqgEkvAD/UogCT9Q30fINy+AKRdN+HFuDj3os9v/1yKBVSu3+oQfc7H9ISGHBoAx4NThq1//+J/3+eUP365UADF+R5/wo6T34xB2w3/o17oTwJS+H6hFAs9evlsfC/rcEkiGfsBylUAYAgo/ospB4KEdgDVJINVqVuFH2EDUhgDG3iIRftT8oNCHzx8P/ru57wSk2kp/4UctEjhWBeyTQHe3AU38ER0PBT98/nj9Y4nwFz8D0PcjCh8E7nsysKZ5QNL3A8tvHFrqUeGk7weWnQcsKYHkYQog78agmt7XqbTVX9+Pnp8PmLsKSC2eyQZ4HxcogLGrPxAd7heYswpIpv5Av3cFkv39QJl3BZoRgNIfKLMVSAYmQL/v71TS6i/80ArMWwUkLwfQL8nqD/RbBagAABWA1R/osQpQAQAqAKs/0GMVoAIAVABWf6DHKkAFAKgAwoYfoMONQmnJLb8Als1Zcs4fEN2ei5mWsJLyHzgtF7mqAENAIAwBDf+ADoeByfAPiG6HgcnwD4huh4HJcV9Av8eGJeU/0G8bkAz/gH6HgW4DAuE2oPIf6LANSKb/QHR7NyCZ/gP93g0wAwDMAPT/QI9zgOT2H9Dv7UAtAKAFAEAA+n+gqzlA0v8D/c4BtACAFgAAAQAgAAAEEGMnjTYAAbHoxqCxdwKSDUBAdLsxSAsAaAEAEAAAAgBAAAAIAAABxPBnANwCBGKxTUFjngVQAQAqAAAEAIAAABAAAAIAQAAACAAAAQAgAAAEAIAAABAAAAIAQAAACAAAAQAgAAAEAIAAAFQggJ9/+u7gYZ+v376//vqvP/9eu7RAXrZztZ23MTlVAQAgAAAEABAAAAIAQAAACCDy3bIAUGaeRgtg6LMAAM5DrmcAtACAFgAAAQAgAAAEEDkGFO4EADHbJqDZBDB20gjg/EzJpRYA0AIAIABzAKCb/v8kAZgDAHX3/1oAQAtQ70YGwAagQgVgYxBQfp7SEn0HgOX7fzMAwAxgnrLFHAAo5/ZfNgFoA4A6y//ZWwBVAFBWTlKt00sgTP/LEIA2AKiv/J+tBTAMBMoa/rkNCCCfAMaUI6oA4LRc5Gq7UyvDDCAM/5YVgGEgEFUM/xaZARgGAmUM/wwBAeQXwE3liSoAmL76526zVQCACkAVAPS2+qsAABVAhCoA6G/1VwEAKoAIVQDQ3+qvAgBUABGqAKC/1b/ICoAEYMdfY58MtLHYP//xzfUPOwURdvwtvrlutgpgN/THJKAKgA0/DVUAV7/+sR4iBa0AlP7zbq1PpZZEv/z2u3cNlP49bwdWBcDg77zMZpp9bcCHzx/3/t7bq1vXX//4/b/izt0LJw2hifCXtPrPWgFc/vDtakj4Aef8NVgB7PLs5bv1sdX/ycN78eLNJ1UAupn6L3GmZqrlYEPzAJj6d74XgATQYt8frT8HMNR62+X/9j/dEkTLff+Sx+mn2s44VwVA399YC0AC0Pd3LIB95f+GQ20ACUDf39kQcPeikgBqDX8pH6NXhACev7pa71v9d6uA26tbJADh7/1IMOcHwMS/AQE8f3W13qz+Y2YFu5WAKgD290ddjwJvB/9Q6b+PzePBERFf1l/j0YP71z/3uDBKDn9pq/8iAthd8ceEf58EIv6zV4AEoO8vXABTV/0hIiABCH+hAsix6o+tBkgAwt9RBbA7DyABCH8nM4Av66/XX+9KgAiQ+/HeVsLfxF2AQ6gGsNTjvbWEf1EBjK0Gjq36JADhj/oeBHr6+HL19PHl6lz/jceGIfyNfjrw0ItNAhD+QluAoRuCNuX/vpX/0OGiN7UDWgLkGPbVHP6qK4BTKwHVAHoPf1EVwKEq4NjqP6USMBxEroM8ag9/ExXAlBdj31xANdBf8HsPf1MCOFUCWgIlf2/hL64F2G0Dhpb/p7QDBoSCX9tBniqAzC+SakD4ewx/RMRFqy/45sUaWg28fvv+/yqBzZtGNdDeUd29lvzFtwC7jwiPLf+1BLDqE8DJEiCCvoPfQ/iLFcBGArnCn7saIIJ2y/1egt+tAHJWA0TQVvB7C3/RAjg3UyRABO0Gv8fwdy0AIhD8noNPABkkcEwEZDDfJ++e8qEcPYefAIhA8DvHRZhRBGRweugFnwCKlwARlBd84SeARUQwRAa9CmHIfoscH7op+ARQjQhal8HQTVaCTwDNimCMDGoXwphdlbk+YlvwCaAaEYyVQalimLp9OlfoBZ8AqhfBqUI4txxynJGQM/CCTwBNiyCnEJbiHIEXfALoVgYlS+GcYRd6AiCChQUxR8AFnwDIAEJPAGQg9CAAMhB6EAAhCDwIgBAEHgSAEsUg6ASAhgUh4AAAAAAAAAAAAAAAAAAAACXxb+JlpsC6fLd5AAAAAElFTkSuQmCC",
+        "inset": 0.1
+      }
+    }
+  },
+  "themes": {
+    "月光信笺": {
+      "composer": "dock",
+      "userBubble": "lilac",
+      "replyBubble": "mist",
+      "frame": "star"
+    },
+    "月光信笺 · 浅紫": {
+      "composer": "float",
+      "userBubble": "lilac",
+      "replyBubble": "mist",
+      "frame": "star"
+    }
+  }
+}

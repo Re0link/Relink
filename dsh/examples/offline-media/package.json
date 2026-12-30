@@ -1,0 +1,8 @@
+{
+  "name": "@relink/offline-media",
+  "version": "0.1.0",
+  "description": "Offline media service example for Windows DSH Host",
+  "type": "module",
+  "exports": { ".": "./index.js", "./package.json": "./package.json" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

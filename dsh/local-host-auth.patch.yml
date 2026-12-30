@@ -1,0 +1,23 @@
+- insert:
+    - id: authentication-token
+      name: '@deepseek-ai/dsh-host-authentication-token'
+    - id: session-log-download
+      name: '@deepseek-ai/dsh-session-log-export'
+    - id: mcp-manager
+      name: '@deepseek-ai/dsh-mcp-manager'
+      inject: [credentials]
+    - id: connector-accounts
+      name: '@deepseek-ai/dsh-client-ui-connector-account'
+    - id: mcp-accounts
+      name: '@deepseek-ai/dsh-mcp-account'
+    - id: cordis-host-runner
+      name: '@deepseek-ai/dsh-cordis-host-runner'
+    - id: plugin-market
+      name: '@deepseek-ai/dsh-plugin-market'
+    - id: relink-presets
+      name: './creator-presets.mjs'
+- id: agent-preset-registry
+  disabled: false
+  config: { default: relink-chat }
+- id: skill-filesystem
+  disabled: true

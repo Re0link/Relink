@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
+import { readSync } from 'node:fs'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createRequire, registerHooks, syncBuiltinESMExports } from 'node:module'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { Context } from '@deepseek-ai/cordis'
+import { unlockCredentials } from './android-credentials.mjs'
+
+const filename = '.credentials.yaml'
+const old = 'fake-existing-chat-value'
+const next = 'fake-voice-value-测试'
+const mode = process.argv[2]
+if (!mode) {
+  const root = await mkdtemp(join(tmpdir(), 'relink-credential-test-'))
+  const key = crypto.randomBytes(32)
+  const run = (step, bytes = key) => execFileSync(process.execPath, [fileURLToPath(import.meta.url), step, root], {
+    input: Buffer.concat([bytes, Buffer.from('invite\n')]), stdio: ['pipe', 'inherit', 'inherit'],
+  })
+  try {
+    run('short', Buffer.alloc(0))
+    run('new')
+    await writeFile(join(root, filename), 'version: 1\nrefs:\n  CHAT_API_KEY: ' + old + '\n', {mode: 0o600})
+    run('convert')
+    const host = execFileSync(process.execPath, [fileURLToPath(import.meta.url), 'host', root], {
+      cwd: root, timeout: 30000, input: Buffer.concat([key, Buffer.from('invite\n')]),
+      env: {...process.env, DSH_HOME: root, HOME: root, USERPROFILE: root, CODEX_HOME: root,
+        CLAUDE_CONFIG_DIR: root, DSH_TELEMETRY_DISABLED: '1'},
+    })
+    assert.ok(host.includes('RELINK_DSH_INVITE ') && host.includes('CREDENTIAL_CHECK_OK'))
+    const saved = await readFile(join(root, filename), 'utf8')
+    run('reject', crypto.randomBytes(32))
+    assert.equal(await readFile(join(root, filename), 'utf8'), saved)
+    run('restart')
+    run('removed')
+    for (const broken of ['RELINK-DSH-GCM-2.unknown', '', 'version: 1\nrefs: [invalid']) {
+      await writeFile(join(root, filename), broken)
+      run('invalid')
+      assert.equal(await readFile(join(root, filename), 'utf8'), broken)
+    }
+    console.log('Android credentials OK')
+  } finally {
+    await rm(root, {recursive: true, force: true})
+  }
+} else if (mode === 'short') {
+  assert.throws(unlockCredentials, /Missing Android credential key/)
+} else {
+  const req = createRequire(import.meta.resolve('@deepseek-ai/dsh-base/package.json'))
+  const entry = req.resolve('@deepseek-ai/dsh-credentials-local')
+  const path = relative(import.meta.dirname, dirname(dirname(entry))).split(sep).join('/')
+  const source = execFileSync('python', ['-B', '-c', `
+from pack_android_dsh import patch_android_package
+from pathlib import Path
+import sys
+data, _ = patch_android_package('@deepseek-ai/dsh-credentials-local', Path(sys.argv[1]).read_bytes(), None, sys.argv[2])
+sys.stdout.buffer.write(data)
+`, entry, path], {cwd: join(import.meta.dirname, '../tool')})
+  const url = pathToFileURL(entry).href
+  const hooks = registerHooks({
+    load(id, context, load) {
+      return id === url ? {shortCircuit: true, format: 'module', source} : load(id, context)
+    },
+  })
+  if (mode === 'host') {
+    const { ctx } = await import('./android-local-host.mjs')
+    assert.equal((await ctx.get('credentials').resolve('CHAT_API_KEY')).value, old)
+    console.log('CREDENTIAL_CHECK_OK')
+  } else {
+    await checkProvider(url, hooks)
+  }
+}
+
+async function checkProvider(url, hooks) {
+  unlockCredentials()
+  const invite = Buffer.alloc(7)
+  assert.equal(readSync(0, invite), 7)
+  assert.equal(invite.toString(), 'invite\n')
+  const { LocalCredentialProvider } = await import(url)
+  hooks.deregister()
+  let seals = 0, opens = 0
+  const { createCipheriv, createDecipheriv } = crypto
+  crypto.createCipheriv = (...args) => { seals++; return createCipheriv(...args) }
+  crypto.createDecipheriv = (...args) => { opens++; return createDecipheriv(...args) }
+  syncBuiltinESMExports()
+  const root = process.argv[3]
+  const file = join(root, filename)
+  const ctx = new Context()
+  const config = {path: file, watch: false}
+  const disk = async () => {
+    const raw = await readFile(file, 'utf8')
+    assert.match(raw, /^RELINK-DSH-GCM-1\.[\w-]+$/)
+    for (const value of [old, next, 'CHAT_API_KEY', 'fake-grant']) assert.ok(!raw.includes(value))
+    assert.deepEqual((await readdir(root)).filter(name => name.includes('credentials')), [filename])
+    return raw
+  }
+  if (mode === 'invalid') {
+    const provider = new LocalCredentialProvider(ctx, config)
+    await assert.rejects(provider.loadInitial(), /Invalid Android credentials/)
+    assert.equal(seals, 0)
+  } else if (mode === 'reject') {
+    const provider = new LocalCredentialProvider(ctx, config)
+    await assert.rejects(provider.loadInitial(), /Cannot authenticate/)
+    await assert.rejects(provider.set('CHAT_API_KEY', next), /Cannot authenticate/)
+    assert.equal(seals, 0)
+  } else {
+    const mounted = ctx.plugin(LocalCredentialProvider, config)
+    await mounted
+    const provider = ctx.get('credentials')
+    if (mode === 'new') {
+      await provider.set('CHAT_API_KEY', old)
+      await disk()
+      assert.deepEqual([seals, opens], [1, 0])
+    } else if (mode === 'convert') {
+      await disk()
+      for (let i = 0; i < 100; i++) {
+        assert.equal((await provider.resolve('CHAT_API_KEY')).value, old)
+        await provider.describe('CHAT_API_KEY')
+        await provider.reconcileFromDisk()
+      }
+      assert.deepEqual([seals, opens], [1, 0])
+      await Promise.all([
+        provider.set('RELINK_VOICE_DEMO', next),
+        provider.modifyRecord('demo/account', () => ({kind: 'grant', payload: {token: 'fake-grant'}})),
+      ])
+      await disk()
+      assert.deepEqual([seals, opens], [3, 0])
+    } else if (mode === 'restart') {
+      assert.equal((await provider.resolve('CHAT_API_KEY')).value, old)
+      assert.equal((await provider.resolve('RELINK_VOICE_DEMO')).value, next)
+      assert.equal((await provider.readRecord('demo/account')).payload.token, 'fake-grant')
+      assert.deepEqual([seals, opens], [0, 1])
+      await provider.set('CHAT_API_KEY', next)
+      await provider.unset('RELINK_VOICE_DEMO')
+      await provider.deleteRecord('demo/account')
+      await disk()
+      assert.deepEqual([seals, opens], [3, 1])
+    } else {
+      assert.equal((await provider.resolve('CHAT_API_KEY')).value, next)
+      assert.equal(await provider.readRecord('demo/account'), undefined)
+      assert.equal(provider.values.has('RELINK_VOICE_DEMO'), false)
+      const raw = await disk()
+      const damaged = raw.slice(0, -3) + (raw.at(-3) === 'a' ? 'b' : 'a') + raw.slice(-2)
+      await writeFile(file, damaged)
+      await assert.rejects(provider.set('CHAT_API_KEY', old), /Cannot authenticate/)
+      assert.equal((await provider.resolve('CHAT_API_KEY')).value, next)
+      assert.equal(await disk(), damaged)
+    }
+    await mounted.dispose()
+  }
+}

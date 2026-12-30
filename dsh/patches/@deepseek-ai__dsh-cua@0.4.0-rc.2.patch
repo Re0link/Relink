@@ -1,0 +1,126 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -3168,7 +3168,7 @@
+ * @param releaseInputs Release tracked input on cancellation or environment reset.
+ * @returns Exact registration disposer, draining programs before native resources can close.
+ */
+-function installCuaTools(ctx, config, tool, guidance, programGuidance, releaseInputs) {
++function installCuaTools(ctx, config, tool, guidance, programGuidance, releaseInputs, backend) {
+ 	const ptcBridgeUrl = JSON.stringify(new URL("../lib/bridge.js", import.meta.url).href);
+ 	const programBridgeUrl = JSON.stringify(new URL(`./bridge${extname(new URL(import.meta.url).pathname)}`, import.meta.url).href);
+ 	const prompt = {
+@@ -3231,7 +3231,13 @@
+ 		});
+ 	};
+ 	const register = (scope, source, instructions) => {
+-		const removeTool = source instanceof PtcToolRegistry ? scope.tools.include(source) : scope.tools.register(source);
++		const registry = source instanceof PtcToolRegistry;
++		const candidates = registry ? source.getAll() : [source];
++		const empty = [];
++		const removeTool = backend.available ? scope.tools.include({
++			getAll: agent => backend.available(agent) ? candidates : empty,
++			get: (name, agent) => backend.available(agent) ? (registry ? source.get(name) : name === source.name ? source : void 0) : void 0
++		}) : registry ? scope.tools.include(source) : scope.tools.register(source);
+ 		try {
+ 			const removePrompt = scope.systemPrompt.section(instructions);
+ 			return () => {
+@@ -3364,7 +3370,7 @@
+ 			};
+ 			const mountProgramStack = () => {
+ 				const activeExtensions = [...registrations.keys()];
+-				const initializerSource = [`globalThis.cua = (await import(${programBridgeUrl})).connectCua(() => tools.cua);`, ...activeExtensions.map((extension) => extension.initializer)].join("\n");
++				const initializerSource = [`globalThis.cua = (await import(${programBridgeUrl})).connectCua(() => tools.cua, ${JSON.stringify(backend.programMethods)});`, ...activeExtensions.map((extension) => extension.initializer)].join("\n");
+ 				const runtimeCtx = base.isolate("ptcRuntime");
+ 				const runtime = runtimeCtx.plugin(NodePtcRuntime, config.standaloneRunCode.runtime);
+ 				let programs;
+@@ -3399,7 +3405,7 @@
+ 								apply(consumer) {
+ 									const registry = new PtcToolRegistry(consumer, {
+ 										name: "cua_run_code",
+-										description: programDescription,
++										description: backend.programDescription ?? programDescription,
+ 										runtime: consumer.ptcRuntime,
+ 										config: config.standaloneRunCode.executor
+ 									});
+@@ -3900,6 +3906,9 @@
+ 			const observed = ctx.events.dispatch("parallel", ["cua/operation-prepare"]).length ? observePrepare : void 0;
+ 			try {
+ 				const result = await client.request(method, nativeParams, signal, execution.callId, observed);
++				if (method === "launchApp" && result?.choice && backend.resolveChoice) {
++					return backend.resolveChoice(execution.agent, result, signal, (choiceId, choice) => client.request("resolveAppChoice", { appHandle: nativeParams.appHandle, choiceId, choice }, signal));
++				}
+ 				if (method !== "activate" && method !== "show") return result;
+ 				const reply = ReportedWindow.safeParse(result);
+ 				if (!reply.success) return result;
+@@ -4062,7 +4071,7 @@
+ 					...inputOwner ? [inputOwner.controller.signal] : []
+ 				]);
+ 				signal.throwIfAborted();
+-				const operation = (async () => {
++				const runOperation = async () => {
+ 					const previous = clients.get(agent)?.nativeClient;
+ 					if (previous?.disposed) {
+ 						try {
+@@ -4121,7 +4130,8 @@
+ 					}, route?.prepare) : dispatch(signal)).finally(() => {
+ 						if (nativeClient.cleanupSettled) retire(agent, nativeClient);
+ 					});
+-				})();
++				};
++				const operation = backend.runOperation ? backend.runOperation(agent, request, runOperation) : runOperation();
+ 				pending.set(operation, agent);
+ 				try {
+ 					return await operation;
+@@ -4132,7 +4142,7 @@
+ 					pending.delete(operation);
+ 				}
+ 			}
+-		}, guidance, programGuidance, (agent) => heldInputs?.release(agent) ?? Promise.resolve());
++		}, guidance, programGuidance, (agent) => heldInputs?.release(agent) ?? Promise.resolve(), backend);
+ 	}, "dsh-cua.runtime");
+ }
+ /** Expose the switches through the standard profile configuration form. */
+diff --git a/lib/bridge.js b/lib/bridge.js
+--- a/lib/bridge.js
++++ b/lib/bridge.js
+@@ -707,8 +707,37 @@
+ * @param getTool - Resolves the current execution's tools.cua binding on every operation; do not capture a completed execution's binding.
+ * @returns Application and window objects using the current tool binding. Rejections propagate without retries.
+ */
+-function connectCua(getTool) {
+-	return createCuaApi((operation) => getTool()(operation));
++function connectCua(getTool, methods) {
++	const api = createCuaApi((operation) => getTool()(operation));
++	if (!methods) return api;
++	const expose = (object, scope, app) => {
++		const surface = Object.create(null);
++		for (const key of methods[scope]) {
++			if (object[key] === undefined) throw new Error("Missing CUA member: " + key);
++			if (key === "getApp") surface[key] = async (...args) => expose(await object.getApp(...args), "app");
++			else if (key === "getWindow") surface[key] = async (...args) => expose(await object.getWindow(...args), "window", object);
++			else if (key === "windowId") Object.defineProperty(surface, key, { enumerable: true, get: () => object.windowId });
++			else if (app && (key === "getAccessibilityTree" || key === "getScreenshot")) {
++				surface[key] = async (...args) => {
++					const previous = object;
++					try {
++						return await previous[key](...args);
++					} catch (error) {
++						if (!/\b(WINDOW_CHANGED|ROOT_UNAVAILABLE)\b/.test(String(error))) throw error;
++						// Rebind a read only. Never repeat a tap, key or launch on the replacement window.
++						const windows = await app.getWindows();
++						if (windows.length !== 1 || !windows[0].isOnScreen || windows[0].title.startsWith("APP_CHOICE_REQUIRED")) throw error;
++						const current = await app.getWindow(windows[0].windowId);
++						const result = await current[key](...args);
++						if (object === previous) object = current;
++						return result;
++					}
++				};
++			} else surface[key] = (...args) => object[key](...args);
++		}
++		return Object.freeze(surface);
++	};
++	return expose(api, "cua");
+ }
+ //#endregion
+ export { connectCua };

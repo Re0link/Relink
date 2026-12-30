@@ -1,0 +1,85 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -888,14 +888,18 @@
+ 	let stage = "summary";
+ 	try {
+ 		const summarized = await summarizeCompaction(dependencies, prepareCompaction(dependencies, session, selection), agent, compactionId, options, assertStable, signal);
+-		if (options.owner === null) signal?.throwIfAborted();
+-		assertStable(dependencies, session, summarized);
+-		stage = "commit";
+-		const pending = commitCompactionBody(session, startEvent, summarized);
+-		closing = true;
+-		const endEvent = session.append("compaction/end", lifecycle);
+-		closed = true;
+-		result = completeCompaction(pending, endEvent);
++		const commit = () => {
++			signal?.throwIfAborted();
++			assertStable(dependencies, session, summarized);
++			stage = "commit";
++			const pending = commitCompactionBody(session, startEvent, summarized);
++			closing = true;
++			const endEvent = session.append("compaction/end", lifecycle);
++			closed = true;
++			result = completeCompaction(pending, endEvent);
++		};
++		if (summarized.withCommit) await summarized.withCommit(commit);
++		else commit();
+ 	} catch (error) {
+ 		failure = {
+ 			error,
+@@ -1099,7 +1103,7 @@
+ 	for (;;) {
+ 		signal?.throwIfAborted();
+ 		try {
+-			summaryResult = await dependencies.summarize(prepared.input, agent, signal);
++			summaryResult = await dependencies.summarize(prepared.input, agent, signal, prepared.inputSeqs);
+ 			break;
+ 		} catch (error) {
+ 			if (signal?.aborted === true) throw error;
+@@ -1602,12 +1606,19 @@
+ 		const info = await this.ctx.llm.resolveModelInfo(target.provider, target.model, signal);
+ 		assertNoActiveCompaction(agent.session, "automatic pressure compaction");
+ 		const targetKey = `${target.provider}/${target.model}`;
++		const early = this.ctx.waterfall("compaction/threshold", { agent, target }, () => void 0);
++		const due = early !== void 0 && measurement.totalTokens >= early;
++		if (due && !requireBelowThreshold && (info.context === void 0 || info.context.contextWindow <= policy.headroomTokens)) {
++			const range = selectCompactableRange(agent.session, measurement, 0, true);
++			return range === null ? null : this.compactRegion(range.start, range.end, agent, signal);
++		}
+ 		if (info.context === void 0) throw new TargetPressureConfigError(targetKey, `compaction-basic: no context capacity for ${targetKey}; configure contextWindow on that adapter model`);
+ 		const spec = resolveCompactSpec(policy, info.context.contextWindow, reservedCompletionTokens(header, info.defaultMaxTokens));
+-		if (measurement.totalTokens < spec.thresholdTokens) return null;
++		const pressure = measurement.totalTokens >= spec.thresholdTokens;
++		if (!pressure && !due) return null;
+ 		const range = selectCompactableRange(agent.session, measurement, spec.retainTokens, true);
+ 		if (range === null) {
+-			if (!requireBelowThreshold) return null;
++			if (!requireBelowThreshold || !pressure) return null;
+ 			throw new Error(`no safe compaction range can reduce context below threshold (${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`);
+ 		}
+ 		const result = await this.compactRange(range.start, range.end, agent, {
+@@ -1616,10 +1627,11 @@
+ 			quoteTokens: spec.quoteTokens,
+ 			quoteBeforeSummary: spec.quoteBeforeSummary,
+ 			includeFailedToolCalls: spec.includeFailedToolCalls,
+-			checkpointLimitTokens: spec.thresholdTokens - (measurement.totalTokens - range.tokens),
++			checkpointLimitTokens: Math.min(early ?? Infinity, spec.thresholdTokens) - (measurement.totalTokens - range.tokens),
+ 			maxSummaryOmissions: spec.maxSummaryOmissions,
+ 			toolResultLimits: spec.summaryToolResultLimits
+ 		}, signal);
++		if (!pressure) return result;
+ 		measurement = meter.measure(agent.session, header);
+ 		if (measurement.totalTokens < spec.thresholdTokens) return result;
+ 		throw new Error(`compaction still above threshold (${measurement.totalTokens} estimated tokens >= threshold ${spec.thresholdTokens})`);
+@@ -1703,7 +1715,9 @@
+ 		return {
+ 			meter: this.ctx.tokenMeter,
+ 			fileText: (ref) => this.ctx.llm.fileRequestText(ref),
+-			summarize: (input, owner, abort) => this.summarize(input, owner, abort),
++			summarize: (input, agent, signal, sourceEventSeqs) => this.ctx.waterfall("compaction/summarize", {
++				input, agent, signal, sourceEventSeqs
++			}, () => this.summarize(input, agent, signal)),
+ 			recover: (error, agent, sourceEventSeqs, signal) => this.ctx.waterfall("compaction/summary-error", {
+ 				session: agent.session,
+ 				sourceEventSeqs,

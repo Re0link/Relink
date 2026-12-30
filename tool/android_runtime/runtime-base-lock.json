@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "architecture": "arm64-v8a",
+  "rootfs": {
+    "version": "24.04.4",
+    "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/noble/release/ubuntu-base-24.04.4-base-arm64.tar.gz",
+    "file": "ubuntu-base-24.04.4-arm64.tar.gz",
+    "sha256": "04207713ece899c3740823d33690441ad3a7f0ded1101aca744e2b0f37ac7ff2"
+  },
+  "node": {
+    "version": "24.22.3",
+    "url": "https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-arm64.tar.gz",
+    "file": "node-v24.22.3-linux-arm64.tar.gz",
+    "sha256": "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8",
+    "abi": 137
+  }
+}
