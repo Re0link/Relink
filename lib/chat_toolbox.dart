@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_state.dart';
@@ -56,9 +55,7 @@ Future<void> showConversationToolbox(BuildContext context, ChatState chat) {
           save: save,
           connectors: (toggle) => toolboxConnectors(remote, toggle),
           phone:
-              kReleaseMode ||
-                  !identical(remote, chat.localDshConnection) ||
-                  role.isEmpty
+              !identical(remote, chat.localDshConnection) || role.isEmpty
               ? null
               : (builder, setup) =>
                     toolboxPhoneControl(remote, id, builder, setup),

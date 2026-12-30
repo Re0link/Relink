@@ -46,7 +46,7 @@ mixin _PhoneEvents on WidgetsBindingObserver {
 class PhonePreviewAccess extends ValueNotifier<bool>
     with WidgetsBindingObserver, _PhoneEvents {
   PhonePreviewAccess(this.chat, this.role) : super(false) {
-    if (kReleaseMode || role.isEmpty) return;
+    if (role.isEmpty) return;
     chat.dshStatus.addListener(_bind);
     _bind();
   }
@@ -401,13 +401,9 @@ class RolePhoneSettings extends StatelessWidget {
     valueListenable: chat.dshStatus,
     builder: (context, status, _) {
       final remote = chat.localDshConnection;
-      if (kReleaseMode || remote == null) {
+      if (remote == null) {
         return _DeviceStatusRows.unavailable(
-          kReleaseMode
-              ? '暂不支持'
-              : status == DshHostStatus.starting
-              ? '正在连接'
-              : '本机服务未连接',
+          status == DshHostStatus.starting ? '正在连接' : '本机服务未连接',
         );
       }
       try {

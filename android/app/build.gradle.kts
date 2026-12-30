@@ -42,10 +42,6 @@ android {
         java.srcDir("src/cua/kotlin")
         assets.srcDir("src/cua/assets")
     }
-    sourceSets.named("profile") {
-        java.srcDirs("src/debug/java", "src/debug/kotlin")
-        aidl.srcDir("src/debug/aidl")
-    }
     androidResources.noCompress.add("archive")
     packaging.jniLibs.useLegacyPackaging = true
     packaging.jniLibs.keepDebugSymbols += "**/librelink_*.so"
@@ -94,10 +90,8 @@ kotlin {
 }
 
 dependencies {
-    for (variant in listOf("debug", "profile")) {
-        add(variant + "Implementation", "dev.rikka.shizuku:api:13.1.5")
-        add(variant + "Implementation", "dev.rikka.shizuku:provider:13.1.5")
-    }
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.webkit:webkit:1.16.0")
     implementation("androidx.media3:media3-exoplayer:1.9.2")
 }

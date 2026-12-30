@@ -31,7 +31,6 @@ class _CompanionStage extends StatefulWidget {
     this.onChat,
     this.onDelete,
     required this.menu,
-    this.inputGroup = EditableText,
     required this.dismissInput,
   });
   final Widget child;
@@ -41,7 +40,6 @@ class _CompanionStage extends StatefulWidget {
   final ValueListenable<String?>? connection;
   final bool generating;
   final String? conversationId;
-  final Object inputGroup;
   final VoidCallback history, dismissInput;
   final void Function(BuildContext) menu;
   final bool standalone, preview;
@@ -285,7 +283,6 @@ class _CompanionStageState extends State<_CompanionStage>
                   duration: Duration(milliseconds: reduced ? 0 : 260),
                   curve: companionEase,
                   child: TextFieldTapRegion(
-                    groupId: widget.inputGroup,
                     child: headerButton(
                       'phoneDevice',
                       '查看虚拟屏',

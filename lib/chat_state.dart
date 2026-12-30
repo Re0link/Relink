@@ -2241,7 +2241,7 @@ class ChatState extends ChangeNotifier {
         if (draft != null && !purged.contains(draft)) {
           await _purgeConversation(remote, draft);
         }
-        if (!kReleaseMode && identical(remote, localDshConnection)) {
+        if (identical(remote, localDshConnection)) {
           await remote.phoneControl(roleId: roleId, enabled: false);
         }
         await remote.deleteRoleStickers(roleId);

@@ -15,8 +15,7 @@ String _percent(DshContextMeter meter) =>
     '${(meter.used * 100 / meter.capacity).round().clamp(0, 100)}%';
 
 class ContextMeterButton extends StatelessWidget {
-  const ContextMeterButton(this.source, {required this.groupId, super.key});
-  final Object groupId;
+  const ContextMeterButton(this.source, {super.key});
   final ValueListenable<DshContextMeter?> source;
 
   @override
@@ -25,24 +24,13 @@ class ContextMeterButton extends StatelessWidget {
     builder: (context, meter, _) {
       if (meter == null) return const SizedBox.shrink();
       final value = (meter.used / meter.capacity).clamp(0.0, 1.0);
-      return _MeterAnchor(
-        key: ObjectKey(source),
-        groupId: groupId,
-        meter: meter,
-        value: value,
-      );
+      return _MeterAnchor(key: ObjectKey(source), meter: meter, value: value);
     },
   );
 }
 
 class _MeterAnchor extends StatefulWidget {
-  const _MeterAnchor({
-    super.key,
-    required this.groupId,
-    required this.meter,
-    required this.value,
-  });
-  final Object groupId;
+  const _MeterAnchor({super.key, required this.meter, required this.value});
   final DshContextMeter meter;
   final double value;
   @override
@@ -80,7 +68,6 @@ class _MeterAnchorState extends State<_MeterAnchor> {
           final left = safe.left + 12;
           final top = math.max(safe.top + 8, point.dy - 8);
           return TextFieldTapRegion(
-            groupId: widget.groupId,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -184,7 +171,10 @@ class _ContextDetails extends StatelessWidget {
         _StatLine('上下文已用', _percent(meter), header: true),
         const SizedBox(height: 5),
         Text(
-          uiLabel(context, '约 {0} / {1} tok', [_tokens(meter.used), _tokens(meter.capacity)]),
+          uiLabel(context, '约 {0} / {1} tok', [
+            _tokens(meter.used),
+            _tokens(meter.capacity),
+          ]),
           style: TextStyle(color: context.secondaryText, fontSize: 13),
         ),
         const SizedBox(height: 14),
@@ -288,7 +278,10 @@ class _UsageDetails extends StatelessWidget {
         ),
         Divider(height: 26, color: context.outline, thickness: .6),
         if (total == null)
-          Text(uiLabel(context, '这轮对话没有用量记录'), style: TextStyle(color: context.secondaryText))
+          Text(
+            uiLabel(context, '这轮对话没有用量记录'),
+            style: TextStyle(color: context.secondaryText),
+          )
         else ...[
           if (routes.isNotEmpty) _StatLine('提供方 / 模型', routes.join('\n')),
           if (read != null && prompt > 0) _StatLine('缓存命中', _hit(read, prompt)),

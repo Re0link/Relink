@@ -521,9 +521,7 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
     final dock = session == null
         ? const SizedBox.shrink()
         : ComposerPlanDock(_plan, key: ObjectKey(session));
-    final meterButton = meter == null
-        ? null
-        : ContextMeterButton(meter, groupId: widget.focus);
+    final meterButton = meter == null ? null : ContextMeterButton(meter);
     final modelBadge = ChatModelBadge(
       widget.modelCatalog,
       selection,
@@ -601,7 +599,6 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
               final field = Semantics(
                 label: uiLabel(context, '消息输入框'),
                 child: TextField(
-                  groupId: widget.focus,
                   controller: widget.draft,
                   focusNode: widget.focus,
                   onTapOutside: _softKeyboard
@@ -1107,7 +1104,6 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                 child: panel,
               );
               final input = TextFieldTapRegion(
-                groupId: widget.focus,
                 child: Opacity(
                   opacity: _voiceInline ? 0 : 1,
                   child: plus == null ? bar : plusTray(bar),

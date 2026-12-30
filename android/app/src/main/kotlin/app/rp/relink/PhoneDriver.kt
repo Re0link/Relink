@@ -15,6 +15,7 @@ import android.os.Looper
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
+@androidx.annotation.Keep
 class PhoneDriver : IPhoneDriver.Stub() {
     private val callbacks = HandlerThread("relink-phone-events").apply { start() }
     private var automation: UiAutomation? = null

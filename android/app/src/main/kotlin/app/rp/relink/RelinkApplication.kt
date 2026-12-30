@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 import rikka.shizuku.Shizuku
 
-class RelinkDebugApp : Application() {
+class RelinkApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         if (Build.VERSION.SDK_INT >= 30) {

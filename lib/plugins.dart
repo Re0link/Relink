@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart'
     show UncontrolledProviderScope;
 
 import 'package:flutter/foundation.dart'
-    show kReleaseMode, listEquals, mapEquals, ValueListenable;
+    show listEquals, mapEquals, ValueListenable;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -197,9 +197,7 @@ class _HostPluginsState extends State<_HostPlugins> {
         await host.setRichMessagesEnabled(value);
         return value;
       }, actions: {'互动卡片': _openCards, '实时渲染楼层数': () => _cardLimits(context)}),
-      if (!kReleaseMode &&
-          remote != null &&
-          identical(remote, chat.localDshConnection))
+      if (remote != null && identical(remote, chat.localDshConnection))
         _phoneRow(remote),
       feature(
         'memory',

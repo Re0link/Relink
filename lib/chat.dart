@@ -1241,7 +1241,6 @@ class _ChatPageState extends State<ChatPage> {
               );
               return _CompanionStage(
                 key: _stage,
-                inputGroup: _focus,
                 preview: preview != null,
                 onPortrait: (prompt) =>
                     _openPortrait(activeRole ?? role, prompt),

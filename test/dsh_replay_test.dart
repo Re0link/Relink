@@ -1623,6 +1623,57 @@ void main() {
   }
 
   testWidgets(
+    'Android composer select all keeps the keyboard and input connection',
+    (tester) async {
+      _resumeSelectionTest(tester);
+      final state = _EditFixtureState();
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        RelinkApp(chat: state, version: 'test', embedded: true),
+      );
+      final field = find.byType(EditableText);
+      const text = 'alpha beta-gamma';
+      await tester.enterText(field, text);
+      await tester.pumpAndSettle();
+      final editor = tester.state<EditableTextState>(field);
+      final controller = editor.widget.controller;
+      final input = tester.testTextInput;
+      final local = MaterialLocalizations.of(editor.context);
+      expect(input.isVisible, isTrue);
+      input.log.clear();
+      await tester.longPressAt(tester.getTopLeft(field) + const Offset(18, 10));
+      await tester.pumpAndSettle();
+      expect(controller.selection.textInside(text), 'alpha');
+      final selectAll = find.text(local.selectAllButtonLabel);
+      if (selectAll.evaluate().isEmpty) {
+        await tester.tap(find.byTooltip(local.moreButtonTooltip));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(selectAll);
+      await tester.pumpAndSettle();
+      expect(editor.widget.focusNode.hasFocus, isTrue);
+      expect(input.isVisible, isTrue);
+      expect(controller.selection.textInside(text), text);
+      expect(tester.state<EditableTextState>(field), same(editor));
+      expect(
+        input.log.where((call) => const {
+          'TextInput.hide',
+          'TextInput.clearClient',
+          'TextInput.setClient',
+        }.contains(call.method)),
+        isEmpty,
+      );
+      input.enterText('replacement');
+      await tester.pumpAndSettle();
+      expect(controller.text, 'replacement');
+      await tester.tapAt(const Offset(200, 210));
+      await tester.pumpAndSettle();
+      expect(editor.widget.focusNode.hasFocus, isFalse);
+      expect(input.isVisible, isFalse);
+    },
+  );
+
+  testWidgets(
     'Android dismisses an outside tap and closing plus leaves a hidden keyboard closed',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;

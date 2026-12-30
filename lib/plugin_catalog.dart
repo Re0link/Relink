@@ -59,7 +59,7 @@ class _PluginCatalogState extends State<_PluginCatalog> {
   final _bundleRows = <String, (_PluginBundle, Widget)>{};
   late final _listChanges = Listenable.merge([_query, _plugins, _ready]);
   int _readGeneration = 0;
-  int get _previewCount => widget.onDevice && !kReleaseMode ? 4 : 3;
+  int get _previewCount => widget.onDevice ? 4 : 3;
   late final _ready = ValueNotifier(widget.remote == null);
 
   @override
