@@ -35,6 +35,8 @@
     "media-providers.mjs",
     "media-catalog.json",
     "resource-library.mjs",
+    "file-delivery.mjs",
+    "office-files.mjs",
     "stickers.mjs",
     "rich-messages.mjs",
     "co-draw.mjs",
@@ -67,7 +69,7 @@
     "test:chat": "node chat-connected-test.mjs",
     "test:credentials": "node android-credentials-test.mjs",
     "test:media": "node build-media-catalog.mjs --check && node creator-accounts-test.mjs && node media-test.mjs && node media-sdk-test.mjs",
-    "test": "node replay-test.mjs && node memory-test.mjs && node memory-host-test.mjs && node android-cua-test.mjs && node android-work-test.mjs"
+    "test": "node replay-test.mjs && node memory-test.mjs && node memory-host-test.mjs && node file-delivery-test.mjs && node android-cua-test.mjs && node android-work-test.mjs"
   },
   "dependencies": {
     "@ai-sdk/alibaba": "2.0.111",
@@ -155,6 +157,7 @@
     "@minimax-ai/ai-sdk-provider": "0.0.1",
     "@resvg/resvg-wasm": "2.6.2",
     "ai": "7.1.20",
+    "fflate": "0.8.4",
     "koffi": "3.1.1",
     "pnpm": "11.28.5",
     "yaml": "2.9.0",

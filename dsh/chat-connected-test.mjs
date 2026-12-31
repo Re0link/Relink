@@ -57,6 +57,21 @@ export async function apply(ctx) {
         }
         await wait(450,null,{signal})
       }
+      if (input.includes('FILE_CARD_ACTIONS')) {
+        if (messages.at(-1).role !== 'tool') {
+          yield {type:'block-start',index:0,blockType:'tool-call'}
+          yield {type:'block-end',index:0,block:{type:'tool-call',id:'file-actions',name:'relink_files',
+            arguments:JSON.stringify({files:[{name:'笔记.md',content:'# 行程\n\n- 港口'}]})}}
+          yield {type:'finish',reason:{kind:'tool-calls'}}
+          return
+        }
+        const text = '保留前文'
+        yield {type:'block-start',index:0,blockType:'text'}
+        yield {type:'text-delta',index:0,text}
+        yield {type:'block-end',index:0,block:{type:'text',text}}
+        yield {type:'finish',reason:{kind:'stop'}}
+        return
+      }
       if (input.includes('QUICK_CARD_ACTIONS')) {
         if (messages.at(-1).role !== 'tool') {
           yield { type: 'block-start', index: 0, blockType: 'tool-call' }

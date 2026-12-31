@@ -121,7 +121,8 @@ export function installMessageActions(ctx, lifecycle, beginTurn) {
   const removeReply = registerRelinkRpc(ctx.connection, 'relinkMessageActions/reply', async (args, signal) => {
     const {sessionId, seq, action, step, expected, text, earlier = []} = args ?? {}
     if (typeof sessionId !== 'string' || !/^[\w-][\w.-]{0,199}$/.test(sessionId) ||
-        !Number.isSafeInteger(seq) || seq < 0 || !['branch','edit','delete'].includes(action) ||
+        !Number.isSafeInteger(seq) || seq < 0 || !['branch','branchTurn','edit','delete'].includes(action) ||
+        (action === 'branchTurn' && (text != null || step != null || earlier?.length !== 0)) ||
         !Array.isArray(earlier) || earlier.some(item => !Number.isSafeInteger(item?.step) ||
           item.step === step || typeof item.expected !== 'string') ||
         (step != null && !Number.isSafeInteger(step)) || typeof expected !== 'string' || !expected.trim() ||
@@ -157,8 +158,17 @@ export function installMessageActions(ctx, lifecycle, beginTurn) {
             if (event.type === 'assistant/message' && (step == null || event.data.step === step) &&
                 event.data.message.content.some(part=>part.type === 'text' && part.text.trim())) answer = event
           }
+          if (end >= events.length || end >= (view.persistedEventCount ?? events.length)) return stale()
+          const forkTurn = async () => {
+            const fork = await ctx.typertGateway.invoke({
+              namespace:'session',method:'fork',args:{request:{sessionId,atSeq:end,allowMigration:false}},
+              peer:ctx.connection.browserPeer,signal,
+            })
+            return {ok:true,value:{sessionId:fork.sessionId}}
+          }
+          if (action === 'branchTurn') return await forkTurn()
           if (matched.length !== earlier.length || !answer ||
-              matched.some(event => event.seq >= answer.seq) || end >= events.length || end >= (view.persistedEventCount ?? events.length)) return stale()
+              matched.some(event => event.seq >= answer.seq)) return stale()
           const {message} = answer.data
           // Flutter edits the same visible projection as the timeline. Retain
           // private cues on a rewrite without exposing them in the editor.
@@ -166,13 +176,7 @@ export function installMessageActions(ctx, lifecycle, beginTurn) {
           const original = message.content.filter(p => p.type === 'text')
             .map(p => scanPortraitText(p.text, false, cues).text).join('')
           if (original !== expected) return stale()
-          if (action === 'branch' && (text == null || text === original)) {
-            const fork = await ctx.typertGateway.invoke({
-              namespace:'session',method:'fork',args:{request:{sessionId,atSeq:end,allowMigration:false}},
-              peer:ctx.connection.browserPeer,signal,
-            })
-            return {ok:true,value:{sessionId:fork.sessionId}}
-          }
+          if (action === 'branch' && (text == null || text === original)) return await forkTurn()
           // A revision keeps event positions stable for attachments, tools and bubble references.
           // Publish a separate durable log only after the source has closed its turn.
           const id = 'session-'+randomUUID()

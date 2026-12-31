@@ -1,4 +1,5 @@
 import 'co_draw_data.dart';
+import 'delivered_file.dart';
 import 'video_formats.dart';
 
 part 'prompt_form.dart';
@@ -300,6 +301,17 @@ class ModelKeyDraft {
   };
 }
 
+RichMessage? _fileMessage(DeliveredFile? file) => file == null
+    ? null
+    : RichMessage.card(
+        id: file.id,
+        templateId: 'file',
+        name: '文件',
+        title: file.name,
+        note: '',
+        file: file,
+      );
+
 class RichMessage {
   const RichMessage.space(String id, String title)
     : this.card(
@@ -311,7 +323,7 @@ class RichMessage {
       );
   bool get isMedia => templateId == 'media';
   bool get isSpace => templateId == 'space';
-  bool get isTemplate => !isAnswerCard && !isSpace;
+  bool get isTemplate => !isAnswerCard && !isSpace && file == null;
 
   const RichMessage.card({
     required this.id,
@@ -324,6 +336,7 @@ class RichMessage {
     this.choices,
     this.form,
     this.modelKey,
+    this.file,
     this.amount,
     this.drawing,
   }) : action =
@@ -335,6 +348,7 @@ class RichMessage {
   final MessageChoices? choices;
   final PromptForm? form;
   final ModelKeyDraft? modelKey;
+  final DeliveredFile? file;
   final String? amount;
   final CoDrawBoard? drawing;
   bool get isAnswerCard => form != null || choices != null || modelKey != null;
@@ -359,7 +373,9 @@ class RichMessage {
 
   String get summary => isMedia && title == name ? '[$name]' : '[$name] $title';
 
-  Map<String, Object?> toJson() => isSpace
+  Map<String, Object?> toJson() => file != null
+      ? {'type': 'file', ...file!.toJson()}
+      : isSpace
       ? {'type': 'space', 'id': id, 'title': title}
       : modelKey != null
       ? modelKey!.toJson(id, title)
@@ -387,6 +403,7 @@ class RichMessage {
         };
 
   static RichMessage? read(Object? value) => switch (value) {
+    {'type': 'file'} => _fileMessage(DeliveredFile.read(value)),
     {'type': 'model-key', 'id': final String id} => ModelKeyDraft.read(
       id,
       value,

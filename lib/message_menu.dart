@@ -45,6 +45,7 @@ class MessageMenu {
     this.retry,
     this.edit,
     this.reply,
+    this.editable = true,
   });
   final String Function() readText;
   final ValueChanged<String>? quote;
@@ -52,6 +53,7 @@ class MessageMenu {
   final VoidCallback? copyImage;
   final VoidCallback? retry, edit;
   final ReplyMenu? reply;
+  final bool editable;
 
   Widget wrap(Widget child) => messageMenuTarget(child: child, onOpen: _open);
 
@@ -72,7 +74,7 @@ class MessageMenu {
       if (retry != null) MessageMenuAction.retry,
       if (reply != null) ...[
         if (hasText || copyImage != null) MessageMenuAction.branch,
-        if (hasText) MessageMenuAction.edit,
+        if (editable && hasText) MessageMenuAction.edit,
         if (reply!.readUsage != null) MessageMenuAction.usage,
         MessageMenuAction.delete,
       ],

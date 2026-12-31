@@ -178,7 +178,18 @@ extension ReplyActions on ChatState {
     final earlier = <DshJson>[];
     if (wholeReply && (batch.isEmpty || batch.last.id != original.id))
       throw stale;
-    if (grouped) {
+    final publication = original.isPublication;
+    if (publication) {
+      if (source == null ||
+          request == null ||
+          target == null ||
+          target.data['seq'] != input?.data['seq'] ||
+          target.data['seq'] is! int ||
+          original.batch != request ||
+          (expected != card!.summary && expected != card.answerText) ||
+          !(branch || deleting))
+        throw stale;
+    } else if (grouped) {
       if (row == null ||
           source == null ||
           ref == null ||
@@ -291,21 +302,38 @@ extension ReplyActions on ChatState {
     String? session;
     _setRevisingReply(true);
     try {
+      if (publication && deleting) {
+        // The delivered card lives in the conversation. Keep the tool result and
+        // immutable file intact for the model and for existing branches.
+        final last = result.lastOrNull;
+        final preview = last?.replyText(source!.nodes);
+        await _saveRevision(
+          record.withMessages(
+            result,
+            inboxPreview: last == null || preview == null
+                ? null
+                : (messageId: last.id, text: companionInboxPreview(preview)),
+          ),
+          record,
+        );
+        return null;
+      }
       if (source != null) {
         final seq = input?.data['seq'];
         if (seq is! int ||
             request == null ||
-            row == null ||
-            row.live ||
-            row.processTurn != input!.processTurn)
+            !publication &&
+                (row == null ||
+                    row.live ||
+                    row.processTurn != input!.processTurn))
           throw stale;
         session = await source.remote.changeReply(
           source.sessionId,
           seq,
           request,
-          action.name,
-          row.text,
-          step: row.data['step'] as int?,
+          publication ? 'branchTurn' : action.name,
+          publication ? expected : row!.text,
+          step: row?.data['step'] as int?,
           earlier: earlier,
           text: changed,
         );

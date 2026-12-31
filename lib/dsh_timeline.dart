@@ -18,6 +18,7 @@ import 'reply_failure.dart';
 import 'package:material_ui/material_ui.dart' hide MenuAnchor;
 
 import 'chat_attachment.dart';
+import 'file_bubble.dart';
 import 'controls.dart';
 import 'chat_display.dart';
 import 'chat_state.dart' show ChatState, Message, ReplyMode;
@@ -1726,11 +1727,12 @@ class _DshTimelineState extends State<DshTimeline> {
         target != null &&
             !message.user &&
             (!toolbar || ownsActions) &&
-            (grouped ||
-                voice == null &&
-                    (message.richMessage == null || cardText != null)) &&
+            (message.isPublication ||
+                message.companionBubble != null &&
+                    (grouped ||
+                        voice == null &&
+                            (message.richMessage == null || cardText != null))) &&
             !message.pending &&
-            message.companionBubble != null &&
             chat?.messageActions.value == true &&
             (toolbar || !_busy)
         ? _menuFor(target, message)
@@ -1740,6 +1742,7 @@ class _DshTimelineState extends State<DshTimeline> {
     MessageMenu? bubbleMenu(bool flat) =>
         stickerId != null ||
             message.richMessage?.isSpace == true ||
+            (toolbar && message.richMessage?.file != null) ||
             (flat && voice != null) ||
             (message.richMessage?.isAnswerCard != true &&
                 widget.onQuote == null &&
@@ -1755,6 +1758,7 @@ class _DshTimelineState extends State<DshTimeline> {
             ),
             retry: toolbar ? null : retry,
             reply: toolbar ? null : menu,
+            editable: !message.isPublication,
             readAloud: !companion && !toolbar && !message.user && voice == null
                 ? _readingMenu(
                     output,
@@ -1794,7 +1798,8 @@ class _DshTimelineState extends State<DshTimeline> {
                 time: message.sentAt,
                 retry: retry,
                 isSticker: !grouped && stickerId != null,
-                editable: !grouped || parts.every((part) => part.plainReply),
+                editable: !message.isPublication &&
+                    (!grouped || parts.every((part) => part.plainReply)),
                 voice:
                     cardText == null &&
                         (parts == null || !grouped && !message.plainReply)
@@ -1819,7 +1824,9 @@ class _DshTimelineState extends State<DshTimeline> {
         quote: parsed?.quote,
         onTap: edit,
         menu: message.richMessage?.form == null ? bubbleMenu(flat) : null,
-        bubblePadding: message.richMessage?.modelKey == null
+        bubblePadding: message.richMessage?.file != null
+            ? const EdgeInsets.all(5)
+            : message.richMessage?.modelKey == null
             ? null
             : const EdgeInsets.fromLTRB(9, 12, 9, 9),
         flatBody: flat,
@@ -1881,7 +1888,15 @@ class _DshTimelineState extends State<DshTimeline> {
     );
     final rich = message.richMessage;
     final arrival = _arrivingCards[message.id];
-    final frame = rich != null && rich.isSpace
+    final frame = rich?.file != null
+        ? buildFrame(
+            FileBubble(
+              key: ValueKey(rich!.id),
+              file: rich.file!,
+              remote: chat?.remote,
+            ),
+          )
+        : rich != null && rich.isSpace
         ? buildFrame(
             SpaceBubble(
               key: ValueKey(rich.id),

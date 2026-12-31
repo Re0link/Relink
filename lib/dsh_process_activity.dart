@@ -64,6 +64,7 @@ ProcessActivity processToolActivity(String name) {
     'read_image' => (label: '查看图片', glyph: ProcessGlyph.image),
     stickerSearchTool => (label: '搜索表情包', glyph: ProcessGlyph.image),
     'relink_publish_space' => (label: '发布空间', glyph: ProcessGlyph.folder),
+    'relink_files' => (label: '制作与交付文件', glyph: ProcessGlyph.folder),
     'relink_portrait' => (label: '管理角色形象', glyph: ProcessGlyph.image),
     'relink_resources' => (label: '查看资源库', glyph: ProcessGlyph.folder),
     'relink_choices' => (label: '准备对话卡片', glyph: ProcessGlyph.choices),

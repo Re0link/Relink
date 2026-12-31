@@ -80,6 +80,13 @@ class MainActivity : FlutterActivity() {
                 )
                 "openAndroidSettings" -> result.success(AndroidSettings.open(this, call.arguments as? String))
                 "spacePreview" -> captureSpacePreview(this, call.arguments as String, result)
+                "filePreview" -> fileIo.execute {
+                    val value = runCatching {
+                        previewDelivery(cacheDir, call.argument<String>("id")!!,
+                            call.argument<String>("ext")!!, call.argument<Int>("page") ?: 0)
+                    }.getOrNull()
+                    runOnUiThread { result.success(value) }
+                }
                 "companionHaptic" -> {
                     val kind = call.arguments as Int
                     val fallback = when {

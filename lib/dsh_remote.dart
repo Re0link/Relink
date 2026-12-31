@@ -1123,6 +1123,27 @@ class DshRemote {
     }
   }
 
+  Stream<List<int>> deliveredBytes(String id, {int? size}) async* {
+    var offset = 0;
+    do {
+      final response = await _call('relinkFiles/read', {
+        'id': id,
+        'offset': offset,
+      });
+      final total = response['size'] as int;
+      if ((size == null && total > 524288) || (size != null && size != total)) {
+        throw const FormatException('文件大小不符');
+      }
+      size = total;
+      final data = await compute(base64Decode, response['data'] as String);
+      offset += data.length;
+      if (offset > total || (data.isEmpty && offset < total)) {
+        throw const FormatException('文件不完整');
+      }
+      yield data;
+    } while(offset < size);
+  }
+
   Future<Uint8List> attachmentImage(
     String sessionId,
     ChatAttachment file,

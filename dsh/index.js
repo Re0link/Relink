@@ -1,6 +1,7 @@
 import { installCreatorChoices } from './creator-choices.mjs'
 import { CONNECTOR_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { registerRelinkRpc } from './host-rpc.mjs'
+import { installFileDelivery, readDelivery } from './file-delivery.mjs'
 import { installToolCatalog, createToolPreferences, toolboxGuide } from './tool-catalog.mjs'
 import { installMediaProfiles } from './image-profiles.mjs'
 import { installMediaServices } from './media-services.mjs'
@@ -184,6 +185,7 @@ export function apply(ctx, config = {}) {
       }
     }, 'Relink stickers')
     host.effect(() => installCreatorChoices(host, chatTurns, accountSources, preferences), 'Relink creator choices')
+    host.effect(() => installFileDelivery(host, chatTurns, preferences), 'Relink chat files')
     host.effect(async () => {
       const plugin = richMessages = await installRichMessages(host, chatTurns, undefined, preferences)
       return async () => {
@@ -319,6 +321,7 @@ export function apply(ctx, config = {}) {
     })
   }
 
+  ctx.effect(() => registerRelinkRpc(ctx.connection, 'relinkFiles/read', readDelivery))
   ctx.effect(() => registerRelinkRpc(ctx.connection, 'relinkConnectors/official', () => ({
     ok: true, value: CONNECTOR_BUNDLES,
   })))

@@ -210,8 +210,10 @@ export async function openChatMirror(sessionId, remote, memoryCompletion, turnFo
       if (turn?.disabledTools && latestTurn.reason?.kind === 'completed') {
         latestTurn.disabledTools = turn.disabledTools
       }
-      if (turn?.generatedMedia?.size && latestTurn.reason?.kind === 'completed') {
-        latestTurn.generated = { requestId: turn.requestId, items: [...turn.generatedMedia.values()] }
+      if ((turn?.generatedMedia?.size || turn?.deliveries?.size) && latestTurn.reason?.kind === 'completed') {
+        latestTurn.generated = { requestId: turn.requestId, items: [
+          ...turn.generatedMedia?.values() ?? [], ...turn.deliveries?.values() ?? [],
+        ] }
       }
       if (turn?.publishedSpaces?.size) {
         latestTurn.publication = { requestId: turn.requestId, ids: [...turn.publishedSpaces] }

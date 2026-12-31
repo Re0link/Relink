@@ -158,6 +158,16 @@ class Message {
   bool get plainReply =>
       stickerId == null && richMessage == null && voice == null;
 
+  // 回合完成后追加的文件、媒体和空间没有正文分段位置。
+  bool get isPublication =>
+      !user &&
+      companionBubble == null &&
+      batch != null &&
+      companionGroup != null &&
+      (richMessage?.file != null ||
+          richMessage?.isSpace == true ||
+          richMessage?.isMedia == true);
+
   static String batchText(List<Message> parts, DshChatNodes? nodes) => [
     for (final part in parts)
       if (part.replyText(nodes) case final text?)
@@ -295,7 +305,7 @@ Future<List<Message>?> assistantCardReply(
 List<RichMessage> generatedChatMedia(Object? data, String? requestId) {
   if (data case {'requestId': final String owner, 'items': final List items} when owner == requestId) {
     return [for (final item in items)
-      if (item case {'type': 'media'})
+      if (item case {'type': 'media' || 'file'})
         if (RichMessage.read(item) case final message?) message];
   }
   return const [];

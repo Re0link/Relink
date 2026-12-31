@@ -114,6 +114,11 @@ async function workFile(turn, path, max, media = false) {
   return { file, stat, relative: parts.join('/') }
 }
 
+export async function openDeliverySource(turn, path, max) {
+  const { file, stat } = await workFile(turn, path, max, true)
+  return current({ path: file, stamp: stamp(stat) })
+}
+
 export async function describeWorkFont(turn, path, signal) {
   const {file,stat,relative} = await workFile(turn,path,32*1024*1024,true)
   if (!/\.(ttf|otf)$/i.test(relative) || stat.size < 12n) throw Error('font')

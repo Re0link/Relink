@@ -100,6 +100,7 @@ const capability = 'relink_call_capability'
 const presetGroups = ['plugins','skills','inspect']
 const ownerKey = new Map(Object.entries(groups).flatMap(([key,ids])=>ids.map(id=>[id,key])))
 const shared = new Map([
+  ['relink_files','制作与交付文件'],
   [capability,'创作辅助'],['relink_resources','资源库'],['list_services','媒体服务'],
   ['cua','手机操控'],['cua_run_code','手机操控'],['run_code','工具调用'],
 ])
@@ -131,6 +132,7 @@ export function createToolPreferences(home = resolveDshHome(), modelPreferences 
     const enabled = key => flags[key] === true || (!scoped && individual(key) && !Object.hasOwn(flags,key))
     const deny = Object.keys(groups).filter(key => !enabled(key)).flatMap(key => groups[key])
     if (!enabled('creator') && !enabled('forms')) deny.push(capability)
+    if (!enabled('forms') && !enabled('coding')) deny.push('relink_files')
     for (const key of Object.keys(flags)) if (individual(key) && !enabled(key)) deny.push(key.slice(5))
     return { name, flags, enabled, media: new Set(mediaKeys.filter(enabled)), deny, scoped }
   }
@@ -176,6 +178,7 @@ export function createToolPreferences(home = resolveDshHome(), modelPreferences 
         groups[key] ?? (individual(key) ? [key.slice(5)] : []))
       for (const [tool,key] of servers) if (current.enabled(key)) allow.push(tool)
       if (current.enabled('forms') || current.enabled('creator')) allow.push(capability)
+      if (current.enabled('forms') || current.enabled('coding')) allow.push('relink_files')
       if (current.enabled('forms') || current.media.size) allow.push('relink_resources')
       if (current.media.size) allow.push('list_services')
       if (current.enabled('phone')) allow.push('cua','cua_run_code')

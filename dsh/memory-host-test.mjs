@@ -144,7 +144,7 @@ export function apply(ctx) {
       const submitted = compact && names.includes('submit_compaction')
       await appendFile(${JSON.stringify(calls)}, JSON.stringify({compact, names, model: opts.model, messages: opts.messages}) + '\\n')
       const retry = opts.model.startsWith('retry-') &&
-        !(opts.model.startsWith('retry-recover') && names.length===3 && names.includes('relink_resources') && names.includes('relink_choices') && names.includes('relink_call_capability'))
+        !(opts.model.startsWith('retry-recover') && names.length===4 && names.includes('relink_files') && names.includes('relink_resources') && names.includes('relink_choices') && names.includes('relink_call_capability'))
       if (retry && (names.length || opts.model==='retry-fail')) {
         if (opts.model==='retry-generic') yield {type:'usage',usage:{inputTokens:0,outputTokens:0,totalTokens:0}}
         yield {type:'finish',reason:{kind:'error',failure:{
@@ -332,7 +332,7 @@ try {
     assert.ok(!replies[2].names.includes(name), name)
   }
   assert.deepEqual([...replies[0].names].sort(), [
-    'memory_read','memory_write','relink_call_capability','relink_choices','relink_resources','web_fetch','web_search',
+    'memory_read','memory_write','relink_call_capability','relink_choices','relink_files','relink_resources','web_fetch','web_search',
   ])
   assert.match(promptText(replies[0]), /已关闭：[^。]*编程工具/)
   for (const name of ['read','grep','write','edit']) assert.deepEqual(replies.map(r=>r.names.includes(name)),[false,true,false])
@@ -618,7 +618,7 @@ try {
         JSON.stringify(snapshot?.facts)?.slice(-400),JSON.stringify(snapshot?.nodes?.slice(-2))?.slice(-900))
     }
     assert.ok(response, tool)
-    if (['draw','movie','studio','account'].includes(tool)) {
+    if (['draw','movie','studio','account','delivery'].includes(tool)) {
       let latest
       for (let i=0;i<100;i++) {
         latest = (await read()).snapshot.latestTurn
@@ -628,6 +628,12 @@ try {
       assert.equal(latest.generated?.requestId,'tool-'+index, tool)
       assert.equal(latest.generated.items.length,1)
       const [media] = latest.generated.items
+      if (tool === 'delivery') {
+        assert.equal(media.type,'file')
+        const part = await rpc('relinkFiles/read',{id:media.id,offset:0})
+        assert.equal(Buffer.from(part.data,'base64').toString(),'来海边散步')
+        return media
+      }
       assert.equal(media.type,'media')
       assert.equal(media.kind,tool==='movie'?'video':'image')
       assert.ok(JSON.stringify(response.messages.at(-1)).includes(media.options[0]))
@@ -699,6 +705,7 @@ export function apply(ctx) {
     keycard: ['relink_choices',{kind:'model-key',title:'模拟画室'}],
     question: ['relink_choices',{kind:'reply',title:'想做什么空间？',options:['做一个待办清单','做一个记账本']}],
     badquestion: ['relink_choices',{kind:'invalid'}],
+    delivery:['relink_files',{files:[{name:'周末.txt',content:'来海边散步'}]}],
     portraitform: ['relink_choices',{kind:'form',title:'动态形象',fields:[{label:'用户需求'},{label:'动作类型',initial:'开心'}]}],
     portraitskill: ['skill',{name:'relink-portrait'}],
     home: ['relink_publish_space',{title:'我们的家',icon:'🌙',html:'<html>home</html>'}],
@@ -832,6 +839,7 @@ export function apply(ctx) {
   assert.match(reply.slice(-3000),/离线回复-4242/)
   const [studio,movie,narrator,platform] = (await catalog()).platforms
   await switchRole('forms',true)
+  for(const target of [chatId,task]) assert.equal((await runCreatorTool('delivery',undefined,target)).name,'周末.txt')
   for(const [sessionId,tool,kind,base] of [[chatId,'keycard','image',studio.baseURL],[task,'keycard','image',studio.baseURL],[task,'chatkey','chat','https://studio.invalid/talk']]){
     const requestId='tool-' + (await readCalls()).length
     const result=await runCreatorTool(tool,undefined,sessionId)
@@ -1186,7 +1194,7 @@ export function apply(ctx) {
         await wait(40)
       }
       const batch = (await readCalls()).slice(from)
-      const expected = enabled ? ['relink_call_capability','relink_choices','relink_resources'] : []
+      const expected = enabled ? ['relink_call_capability','relink_choices','relink_files','relink_resources'] : []
       assert.deepEqual(batch.map(r=>[...r.names].sort()),[expected],mode)
       assert.deepEqual((await listRegisteredTools(scope)).filter(t=>t.enabled).map(t=>t.id).sort(),expected)
       const guide = promptText(batch[0])
@@ -1202,7 +1210,7 @@ export function apply(ctx) {
         assert.match(guide,/第三方生图 service=image.*account.list.*account.request.*path=models.*别猜或问用户/)
       }
     }
-    console.log(mode + ' creation assistant declarations: 0, 3, 0')
+    console.log(mode + ' creation assistant declarations: 0, 4, 0')
   }
   const trialRole = {id:'trial',name:'测试',description:'简短回复'}
   let trialSession = (await rpc('session/create',{request:{cwd,agentPreset:'relink-chat'}})).sessionId
@@ -1240,7 +1248,7 @@ export function apply(ctx) {
     }
     assert.fail('retry did not settle')
   }
-  await checkRetry('retry-explicit',[7,0],true)
+  await checkRetry('retry-explicit',[8,0],true)
   await checkRetry('retry-explicit',[0])
   const pick={roleId:trialRole.id,sessionId:trialSession,includeTools:true,modelSelection:{provider:'fixture',model:'retry-explicit'}}
   await rpc('relinkTools/configure',{...pick,key:'web',enabled:true})
@@ -1248,25 +1256,25 @@ export function apply(ctx) {
   assert.ok(onlyWeb.web && !onlyWeb.memory && !onlyWeb.forms)
   assert.equal((await rpc('relinkTools/settings',{...pick,roleId:'other'})).web,false)
   await checkRetry('retry-explicit',[2,0],true)
-  await checkRetry('talk',[7])
-  await checkRetry('retry-generic',[7,0],true)
-  await checkRetry('retry-fail',[7,0])
-  await checkRetry('retry-schema',[7])
+  await checkRetry('talk',[8])
+  await checkRetry('retry-generic',[8,0],true)
+  await checkRetry('retry-fail',[8,0])
+  await checkRetry('retry-schema',[8])
   async function checkRecovery(model, initial) {
     const scope = {...pick,sessionId:trialSession,work:creating,modelSelection:{provider:'fixture',model}}
     const other = () => rpc('relinkTools/settings',{...scope,roleId:'other',work:false})
     await checkRetry(model,[initial,0],true)
     await rpc('relinkTools/configure',{...scope,key:'forms',enabled:true})
-    await checkRetry(model,[3])
+    await checkRetry(model,[4])
     assert.equal((await other()).web,false)
-    await checkRetry(model,[3,3],false,'badquestion')
+    await checkRetry(model,[4,4],false,'badquestion')
     assert.equal((await other()).web,false)
-    await checkRetry(model,[3,3],false,'question')
+    await checkRetry(model,[4,4],false,'question')
     assert.equal((await other()).web,true)
-    await checkRetry(model,[3])
+    await checkRetry(model,[4])
     return scope
   }
-  const recovered = await checkRecovery('retry-recover',7)
+  const recovered = await checkRecovery('retry-recover',8)
   trialSession = (await rpc('session/create',{request:{cwd,agentPreset:'relink-create'}})).sessionId
   creating = true
   trial = 0

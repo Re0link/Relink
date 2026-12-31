@@ -1084,6 +1084,56 @@ void main() {
   );
 
   test(
+    'file actions fork the completed turn and remove only the original card',
+    () async {
+      final store = _MemoryStore();
+      final chat = ChatState(store);
+      addTearDown(chat.dispose);
+      await chat.connectDsh(actionsLink!);
+      await chat.saveRole(const ChatRole('文件测试', ''));
+      chat.newConversation('文件测试');
+      chat.setRoleReplyMode('文件测试', ReplyMode.assistant);
+      await chat.dshConnection!.setToolGroup(
+        'forms',
+        true,
+        work: false,
+        roleId: chat.roleIdFor('文件测试'),
+      );
+      expect(chat.send('FILE_CARD_ACTIONS'), isTrue);
+      await _until(() => chat.reply == null);
+      final source = chat.officialChat(chat.current!.dshSession)!;
+      final card = chat.current!.messages.last;
+      expect(card.isPublication, isTrue);
+      final file = card.richMessage!.file!;
+      expect(file.preview, '# 行程\n\n- 港口');
+      Future<String?> apply(ReplyAction action) => chat.reviseReply(
+        action,
+        conversation: chat.openId,
+        expected: card.richMessage!.summary,
+        source: source,
+        input: source.nodes.userInput(card.batch!),
+        message: card,
+      );
+      final branch = await apply(ReplyAction.branch);
+      expect(branch, isNotNull);
+      await apply(ReplyAction.delete);
+      expect(chat.current!.messages.last.replyText(source.nodes), '保留前文');
+      expect(chat.current!.dshSession, source.sessionId);
+      final saved = decodeConversations(store.chats!);
+      final original = saved.firstWhere((c) => c.id == chat.openId);
+      expect(original.messages.any((m) => m.isPublication), isFalse);
+      final other = saved.firstWhere((c) => c.id == branch);
+      expect(other.dshSession, isNot(source.sessionId));
+      expect(other.messages.last.richMessage!.file!.id, file.id);
+      expect(
+        await source.remote.deliveredBytes(file.id).transform(utf8.decoder).join(),
+        file.preview,
+      );
+    },
+    skip: actionsLink == null ? '需要隔离的消息插件和测试模型' : false,
+  );
+
+  test(
     'assistant choice actions keep adjacent text and target the card',
     () async {
       final chat = ChatState(_MemoryStore());
