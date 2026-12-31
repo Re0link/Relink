@@ -169,6 +169,41 @@ class _Chat extends ChatState {
 
 void main() {
   test(
+    'cloud reconnect reads no bundle and requests at most one upload',
+    () async {
+      var loads = 0, writes = 0;
+      Future<void> handshake(String signal) async {
+        final input = StreamController<Uint8List>();
+        input.stream.listen((bytes) {
+          expect(bytes, [1, 2, 3]);
+          writes++;
+        });
+        final reply = await CloudTunnel.deploymentReply(
+          Stream.fromIterable([signal, '{"revision":"test"}']),
+          input.sink,
+          () async {
+            loads++;
+            return Uint8List.fromList([1, 2, 3]);
+          },
+          (_) {},
+        );
+        expect(reply?['revision'], 'test');
+      }
+
+      for (var n = 0; n < 100; n++) {
+        await handshake('ready');
+      }
+      expect((loads, writes), (0, 0));
+      await handshake('upload');
+      await handshake('ready');
+      expect((loads, writes), (1, 1));
+      expect(
+        () => CloudTunnel.deploymentCommand('../x'),
+        throwsA(isA<CloudFailure>()),
+      );
+    },
+  );
+  test(
     'one approval feed ignores heartbeats and late background responses',
     () async {
       final remote = _ApprovalRemote();
@@ -510,7 +545,7 @@ void main() {
       var seals = 0, opens = 0;
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(workspaceChannel, (call) async {
-        if (call.method == 'cloudBundle') return null;
+        if (call.method == 'cloudRevision') return null;
         final args = call.arguments as Map;
         if (call.method == 'sealCloudPassword') {
           seals++;

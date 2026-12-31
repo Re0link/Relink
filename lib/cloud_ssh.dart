@@ -61,7 +61,12 @@ class CloudTunnel {
     _client.close();
   }
 
-  static const _prepare = r'''
+  static String deploymentCommand(String revision) {
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(revision)) {
+      throw const CloudFailure('无效的云端安装包版本');
+    }
+    return 'rev=$revision\n' +
+        r'''
 set -eu
 umask 077
 case "$(uname -sm)" in "Linux x86_64"|"Linux aarch64") ;; *) exit 20;; esac
@@ -69,19 +74,75 @@ command -v getconf >/dev/null && getconf GNU_LIBC_VERSION >/dev/null || exit 20
 for tool in flock sha256sum tar curl xz; do command -v "$tool" >/dev/null || exit 21; done
 mkdir -p "$HOME/.relink/cloud/versions"
 cd "$HOME/.relink/cloud"
+exec flock -o -w 90 install.lock sh -ec '
+rev=$1
+dir=versions/$rev
+if [ -f "$dir/.ready" ] && [ -f "$dir/cloud-install.sh" ]; then
+  echo ready
+else
+  echo upload
+  tmp=$(mktemp ./bundle.XXXXXXXX)
+  stage=$(mktemp -d ./versions/.stage.XXXXXXXX)
+  cleanup() { rm -f "$tmp"; rm -rf "$stage"; }
+  trap cleanup EXIT
+  cat > "$tmp"
+  echo "$rev  $tmp" | sha256sum -c - >/dev/null
+  tar -xzf "$tmp" -C "$stage"
+  if [ ! -d "$dir" ]; then mv -T "$stage" "$dir"; fi
+  cleanup
+  trap - EXIT
+fi
+exec sh "$dir/cloud-install.sh" "$rev"
+' relink "$rev"
 ''';
+  }
+
+  static Future<Map<String, dynamic>?> deploymentReply(
+    Stream<String> lines,
+    StreamSink<Uint8List> input,
+    Future<Uint8List?> Function() loadBundle,
+    void Function(String) progress,
+  ) async {
+    Map<String, dynamic>? reply;
+    var sent = false;
+    await for (final line in lines) {
+      if (line == 'ready' || line == 'upload') {
+        if (sent) throw const CloudFailure('云端重复请求安装包');
+        sent = true;
+        // 重连只传打包时生成的摘要。只有持有安装锁的服务器请求上传时才读取整个压缩包。
+        if (line == 'upload') {
+          progress('上传安装包');
+          final bundle = await loadBundle();
+          if (bundle == null || bundle.isEmpty)
+            throw const CloudFailure('缺少云端安装包');
+          input.add(bundle);
+        } else {
+          progress('连接已安装的服务');
+        }
+        await input.close();
+      }
+      if (line == 'runtime') progress('下载并校验 Node.js');
+      if (line == 'dependencies') progress('安装云端依赖');
+      if (line == 'start') progress('启动云端 DSH');
+      if (line == 'fallback') progress('更新失败，继续使用原版本');
+      if (line.startsWith('{"revision":')) {
+        reply = jsonDecode(line) as Map<String, dynamic>;
+      }
+    }
+    return reply;
+  }
 
   static Future<CloudTunnel> connect({
     required CloudEndpoint endpoint,
     required String password,
-    required Uint8List bundle,
+    required String revision,
+    required Future<Uint8List?> Function() loadBundle,
     required String? knownKey,
     required Future<bool> Function(String) trust,
     required void Function(String) progress,
     String? privateKey,
   }) async {
-    if (bundle.isEmpty) throw const CloudFailure('缺少云端安装包，请更新 Relink');
-    final revision = sha256.convert(bundle).toString();
+    final command = deploymentCommand(revision);
     final keys = privateKey == null
         ? null
         : SSHKeyPair.fromPem(privateKey, password.isEmpty ? null : password);
@@ -121,75 +182,37 @@ cd "$HOME/.relink/cloud"
       await client.authenticated;
       if (fingerprint == null) throw const CloudFailure('未验证主机身份');
       progress('检查系统和已安装版本');
-      final probe = await client.runWithResult(
-        '$_prepare\nif test -f versions/$revision/.ready; then echo ready; else echo install; fi',
+      final session = await client.execute(command);
+      final errors = session.stderr.drain<void>();
+      final response = deploymentReply(
+        session.stdout
+            .cast<List<int>>()
+            .transform(utf8.decoder)
+            .transform(const LineSplitter()),
+        session.stdin,
+        loadBundle,
+        progress,
       );
-      switch (probe.exitCode) {
-        case 0:
-          break;
+      await Future.wait<void>([
+        response.then<void>((_) {}),
+        errors,
+        session.done,
+      ], eagerError: true).timeout(const Duration(minutes: 15));
+      final reply = await response;
+      switch (session.exitCode) {
         case 20:
           throw const CloudFailure('需要 Linux x64 或 ARM64，使用 glibc');
         case 21:
           throw const CloudFailure('主机缺少 curl、xz、tar、flock 或 sha256sum');
-        default:
-          throw const CloudFailure('无法创建 ~/.relink/cloud，请检查目录权限');
+        case 22:
+          throw const CloudFailure('云端任务运行中，请在任务结束后重新连接');
       }
-      final installed = utf8.decode(probe.stdout).trim().endsWith('ready');
-      progress(installed ? '连接已安装的服务' : '上传安装包');
-      final cmd =
-          '''
-$_prepare
-rev=$revision
-''' +
-          (installed
-              ? ''
-              : r'''
-tmp=$(mktemp ./bundle.XXXXXXXX)
-trap 'rm -f "$tmp"' EXIT
-cat > "$tmp"
-printf '%s  %s\n' "$rev" "$tmp" | sha256sum -c - >/dev/null
-exec 8>unpack.lock
-flock -w 30 8
-if [ ! -f "versions/$rev/cloud-install.sh" ]; then
-  stage=$(mktemp -d ./versions/.stage.XXXXXXXX)
-  tar -xzf "$tmp" -C "$stage"
-  mv -T "$stage" "versions/$rev"
-fi
-rm -f "$tmp"
-flock -u 8
-exec 8>&-
-''') +
-          r'''
-flock -o -w 90 install.lock sh "versions/$rev/cloud-install.sh" "$rev"
-''';
-      final session = await client.execute(cmd);
-      final errors = session.stderr.drain<void>();
-      Map<String, dynamic>? result;
-      final lines = session.stdout
-          .cast<List<int>>()
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .forEach((line) {
-            if (line == 'runtime') progress('下载并校验 Node.js');
-            if (line == 'dependencies') progress('安装云端依赖，首次连接需要几分钟');
-            if (line == 'start') progress('启动云端 DSH');
-            if (line.startsWith('{"revision":'))
-              result = jsonDecode(line) as Map<String, dynamic>;
-          });
-      if (!installed) session.stdin.add(bundle);
-      await Future.wait([
-        session.stdin.close(),
-        lines,
-        errors,
-        session.done,
-      ]).timeout(const Duration(minutes: 15));
-      final reply = result;
       if (session.exitCode != 0 || reply == null) {
         throw const CloudFailure(
           '部署失败，请检查服务器联网、剩余空间和 ~/.relink/cloud/install.log',
         );
       }
-      if (reply['revision'] != revision)
+      if (reply['revision'] != revision && reply['fallback'] != true)
         throw const CloudFailure('云主机仍运行其他版本，请在任务结束后重启云端服务');
       final url = Uri.parse(reply['invite'] as String);
       if (url.scheme != 'http' ||

@@ -13,6 +13,10 @@ def verify(apk):
     package = BASE / "package"
     assets = package / "assets/dsh"
     with ZipFile(apk) as packed:
+        cloud = packed.read('assets/cloud/revision').decode('ascii')
+        with packed.open('assets/cloud/host.tgz') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != cloud or cloud != sha256(package / 'assets/cloud/host.tgz'):
+                raise ValueError('Cloud bundle revision mismatch')
         for name in ("archive", "node", "glibc_portable", "rg"):
             file = f"librelink_{name}.so"
             data = packed.read("lib/arm64-v8a/" + file)

@@ -83,15 +83,17 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
           ? password
           : await reuse.unlock(owner, endpoint, knownKey);
       if (key == null && secret.isEmpty) throw const CloudFailure('请输入 SSH 密码');
-      final bundle = await workspaceChannel.invokeMethod<Uint8List>(
-        'cloudBundle',
+      final revision = await workspaceChannel.invokeMethod<String>(
+        'cloudRevision',
       );
-      if (bundle == null) throw const CloudFailure('缺少云端安装包');
+      if (revision == null) throw const CloudFailure('缺少云端安装包');
       tunnel = await CloudTunnel.connect(
         endpoint: endpoint,
         password: secret,
         privateKey: key,
-        bundle: bundle,
+        revision: revision,
+        loadBundle: () =>
+            workspaceChannel.invokeMethod<Uint8List>('cloudBundle'),
         knownKey: knownKey,
         trust: trust,
         progress: progress,

@@ -213,6 +213,10 @@ class MainActivity : FlutterActivity() {
                     }.getOrNull()
                     runOnUiThread { result.success(value) }
                 }
+                "cloudRevision" -> fileIo.execute {
+                    val revision = runCatching { assets.open("cloud/revision").bufferedReader().use { it.readText() } }.getOrNull()
+                    runOnUiThread { result.success(revision) }
+                }
                 "cloudBundle" -> fileIo.execute {
                     val bytes = runCatching { assets.open("cloud/host.tgz").use { it.readBytes() } }.getOrNull()
                     runOnUiThread { result.success(bytes) }

@@ -52,6 +52,7 @@ jobs:
       - name: Build ARM64 runtime
         run: |
           set -euo pipefail
+          node dsh/cloud-host-test.mjs
           pnpm --dir dsh install --frozen-lockfile --ignore-scripts
           pnpm --dir dsh build
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" python3 tool/pack_android_dsh.py

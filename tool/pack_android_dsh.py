@@ -316,6 +316,9 @@ def cloud_archive():
     with packed_tar(out / 'host.tgz') as packed:
         for name in sorted(names):
             add_bytes(packed, name, (DSH / name).read_bytes().replace(b'\r\n', b'\n'))
+    with (out / 'host.tgz').open('rb') as stream:
+        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+    (out / 'revision').write_text(digest, encoding='ascii')
 
 
 def main():

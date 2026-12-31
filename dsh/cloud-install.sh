@@ -29,10 +29,4 @@ if [ ! -f pnpm/bin/pnpm.cjs ]; then
   rm -f pnpm.tgz
 fi
 cd "versions/$revision"
-if [ ! -f .ready ]; then
-  echo dependencies
-  CI=true node "$base/pnpm/bin/pnpm.cjs" install --frozen-lockfile --prod --ignore-scripts --store-dir "$base/store" --registry https://registry.npmjs.org --reporter=append-only > "$base/install.log" 2>&1
-  touch .ready
-fi
-echo start
 exec node cloud-host.mjs connect "$revision"
