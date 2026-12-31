@@ -77,6 +77,18 @@ def patch_android_package(name, contents, carrier, package_path):
         helper = posixpath.relpath('android-credentials.mjs', f'{package_path}/lib')
         source = replace_once(source, 'this.spec = resolveSpec(config);',
                               'this.spec = resolveSpec(config);\n\t\tthis.vault = new AndroidCredentialFile(writeFileAtomic);')
+        # Session edits still use the provider's operation queue. Never watch, lock or reload the sealed file.
+        source = replace_once(source, 'await this.loadInitial();',
+                              'if (this.vault.sessionOnly) return;\n\t\tawait this.loadInitial();')
+        for method in ('loadInitial', 'reconcileFromDisk'):
+            signature = f'async {method}() {{'
+            source = replace_once(source, signature, signature + '\n\t\tif (this.vault.sessionOnly) return;')
+        source = source.replace('await mkdir(dirname(this.spec.filename),',
+                                'if (!this.vault.sessionOnly) await mkdir(dirname(this.spec.filename),')
+        source = source.replace('withFileLock(this.spec.filename,',
+                                'this.vault.lock(withFileLock, this.spec.filename,')
+        if source.count('this.vault.lock(') != 4 or source.count('if (!this.vault.sessionOnly) await mkdir') != 3:
+            raise ValueError('Unexpected Android credential locking paths')
         source = source.replace('await writeFileAtomic(this.spec.filename,', 'await this.vault.write(this.spec.filename,')
         read = 'await readFile(this.spec.filename, "utf8")'
         source = source.replace(read, '''await this.vault.initial(this.spec.filename,

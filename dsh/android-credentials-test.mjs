@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import { readSync } from 'node:fs'
+import fs from 'node:fs/promises'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire, registerHooks, syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -19,18 +20,29 @@ if (!mode) {
   const key = crypto.randomBytes(32)
   const run = (step, bytes = key) => execFileSync(process.execPath, [fileURLToPath(import.meta.url), step, root], {
     input: Buffer.concat([bytes, Buffer.from('invite\n')]), stdio: ['pipe', 'inherit', 'inherit'],
+    env: {...process.env, RELINK_SESSION_CREDENTIALS: step === 'session' ? '1' : ''},
   })
   try {
+    function boot(session) {
+      const host = execFileSync(process.execPath, [fileURLToPath(import.meta.url), 'host', root], {
+        cwd: root, timeout: 30000, input: session ? 'invite\n' : Buffer.concat([key, Buffer.from('invite\n')]),
+        env: {...process.env, DSH_HOME: root, HOME: root, USERPROFILE: root, CODEX_HOME: root,
+          RELINK_SESSION_CREDENTIALS: session ? '1' : '', CLAUDE_CONFIG_DIR: root, DSH_TELEMETRY_DISABLED: '1'},
+      })
+      assert.ok(host.includes('RELINK_DSH_INVITE ') && host.includes('CREDENTIAL_CHECK_OK'))
+    }
     run('short', Buffer.alloc(0))
+    run('session', Buffer.alloc(0))
+    assert.deepEqual(await readdir(root), [])
+    boot(true)
+    assert.ok(!(await readdir(root)).includes(filename))
     run('new')
     await writeFile(join(root, filename), 'version: 1\nrefs:\n  CHAT_API_KEY: ' + old + '\n', {mode: 0o600})
     run('convert')
-    const host = execFileSync(process.execPath, [fileURLToPath(import.meta.url), 'host', root], {
-      cwd: root, timeout: 30000, input: Buffer.concat([key, Buffer.from('invite\n')]),
-      env: {...process.env, DSH_HOME: root, HOME: root, USERPROFILE: root, CODEX_HOME: root,
-        CLAUDE_CONFIG_DIR: root, DSH_TELEMETRY_DISABLED: '1'},
-    })
-    assert.ok(host.includes('RELINK_DSH_INVITE ') && host.includes('CREDENTIAL_CHECK_OK'))
+    const sealed = await readFile(join(root, filename), 'utf8')
+    boot(true)
+    assert.ok(await readFile(join(root, filename), 'utf8') === sealed, 'session changed sealed credentials')
+    boot(false)
     const saved = await readFile(join(root, filename), 'utf8')
     run('reject', crypto.randomBytes(32))
     assert.equal(await readFile(join(root, filename), 'utf8'), saved)
@@ -65,8 +77,14 @@ sys.stdout.buffer.write(data)
     },
   })
   if (mode === 'host') {
+    const session = process.env.RELINK_SESSION_CREDENTIALS === '1'
     const { ctx } = await import('./android-local-host.mjs')
-    assert.equal((await ctx.get('credentials').resolve('CHAT_API_KEY')).value, old)
+    const provider = ctx.get('credentials')
+    if (session) {
+      assert.equal(await provider.resolve('CHAT_API_KEY'), undefined)
+      await provider.set('CHAT_API_KEY', next)
+      assert.equal((await provider.resolve('CHAT_API_KEY')).value, next)
+    } else assert.equal((await provider.resolve('CHAT_API_KEY')).value, old)
     console.log('CREDENTIAL_CHECK_OK')
   } else {
     await checkProvider(url, hooks)
@@ -80,7 +98,12 @@ async function checkProvider(url, hooks) {
   assert.equal(invite.toString(), 'invite\n')
   const { LocalCredentialProvider } = await import(url)
   hooks.deregister()
-  let seals = 0, opens = 0
+  let seals = 0, opens = 0, reads = 0
+  const originalRead = fs.readFile
+  fs.readFile = (...args) => {
+    if (String(args[0]).endsWith(filename)) reads++
+    return originalRead(...args)
+  }
   const { createCipheriv, createDecipheriv } = crypto
   crypto.createCipheriv = (...args) => { seals++; return createCipheriv(...args) }
   crypto.createDecipheriv = (...args) => { opens++; return createDecipheriv(...args) }
@@ -109,7 +132,22 @@ async function checkProvider(url, hooks) {
     const mounted = ctx.plugin(LocalCredentialProvider, config)
     await mounted
     const provider = ctx.get('credentials')
-    if (mode === 'new') {
+    if (mode === 'session') {
+      assert.equal(process.env.RELINK_SESSION_CREDENTIALS, undefined)
+      await provider.set('CHAT_API_KEY', next)
+      await provider.modifyRecord('demo/account', () => ({kind:'grant', payload:{token:'fake-grant'}}))
+      for (let i=0;i<100;i++) {
+        await provider.reconcileFromDisk()
+        assert.equal((await provider.resolve('CHAT_API_KEY')).value, next)
+        assert.equal((await provider.readRecord('demo/account')).payload.token,'fake-grant')
+      }
+      await provider.unset('CHAT_API_KEY')
+      await provider.deleteRecord('demo/account')
+      assert.equal(await provider.resolve('CHAT_API_KEY'), undefined)
+      assert.equal(await provider.readRecord('demo/account'), undefined)
+      assert.deepEqual([reads, seals, opens], [0, 0, 0])
+      console.log('Session: 100 refreshes, 0 file reads, 0 encryptions and 0 decryptions')
+    } else if (mode === 'new') {
       await provider.set('CHAT_API_KEY', old)
       await disk()
       assert.deepEqual([seals, opens], [1, 0])

@@ -28,6 +28,30 @@ public final class DshCredentialKeyCheck {
             process.getOutputStream().close();
             if (process.waitFor() != 0 || !Arrays.equals(key, new byte[32])
                     || !Arrays.equals(expected, process.getInputStream().readAllBytes())) throw new AssertionError();
+            var fallback = new ProcessBuilder("node", "-e",
+                    "if (process.env.RELINK_SESSION_CREDENTIALS!=='1' || " +
+                    "require('fs').readFileSync(0,'utf8')!=='invite') process.exit(1)");
+            var reports = new java.util.ArrayList<Exception>();
+            for (var problem : new Exception[]{new java.security.KeyStoreException(),
+                    new java.security.ProviderException(), new java.io.IOException()}) {
+                var session = DshCredentialKey.start(fallback, () -> {
+                    if (problem instanceof java.security.KeyStoreException e) throw e;
+                    if (problem instanceof java.io.IOException e) throw e;
+                    throw (RuntimeException) problem;
+                }, reports::add);
+                try (var pipe = session.getOutputStream()) { pipe.write("invite".getBytes()); }
+                if (session.waitFor() != 0 || reports.get(reports.size()-1) != problem) throw new AssertionError();
+            }
+            if (reports.size() != 3) throw new AssertionError();
+            var missing = new ProcessBuilder(root.resolve("missing").toString());
+            var unused = DshCredentialKey.derive(master);
+            try {
+                DshCredentialKey.start(missing, () -> unused, reports::add);
+                throw new AssertionError();
+            } catch (java.io.IOException expectedFailure) {
+                if (reports.size() != 3 || !Arrays.equals(unused, new byte[32])) throw new AssertionError();
+            }
+            System.out.println("PASS: 3 session fallbacks, no credential bytes, launch failure not retried");
             System.out.println("PASS: simulated master, key derivation, startup pipe, buffer clearing, file marker");
         } finally {
             Files.deleteIfExists(file);

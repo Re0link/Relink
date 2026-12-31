@@ -5,9 +5,15 @@ import { readFile } from 'node:fs/promises'
 const header = 'RELINK-DSH-GCM-1.'
 const aad = Buffer.from(header)
 let key
+let sessionOnly = false
 
 export function unlockCredentials() {
-  if (key) throw Error('Credentials already unlocked')
+  if (key || sessionOnly) throw Error('Credentials already unlocked')
+  if (process.env.RELINK_SESSION_CREDENTIALS === '1') {
+    delete process.env.RELINK_SESSION_CREDENTIALS
+    sessionOnly = true
+    return
+  }
   const bytes = Buffer.alloc(32)
   try {
     for (let offset = 0; offset < bytes.length;) {
@@ -49,8 +55,16 @@ export class AndroidCredentialFile {
   #writeAtomic
 
   constructor(writeAtomic) {
-    if (!key) throw Error('Missing Android credential key')
+    if (!key && !sessionOnly) throw Error('Missing Android credential key')
     this.#writeAtomic = writeAtomic
+  }
+
+  get sessionOnly() {
+    return sessionOnly
+  }
+
+  lock(withFileLock, filename, task, options) {
+    return sessionOnly ? task() : withFileLock(filename, task, options)
   }
 
   #decode(raw) {
@@ -67,6 +81,7 @@ export class AndroidCredentialFile {
   }
 
   async write(filename, text, options) {
+    if (sessionOnly) return
     const raw = seal(text)
     await this.#writeAtomic(filename, raw, options)
     this.#raw = raw

@@ -12,6 +12,7 @@ import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.Arrays;
+import java.util.function.Consumer;
 import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
 import javax.crypto.SecretKey;
@@ -55,8 +56,26 @@ final class DshCredentialKey {
         return mac.doFinal("Relink/DSH/credentials/AES-256-GCM/v1\001".getBytes(StandardCharsets.US_ASCII));
     }
 
-    static Process start(ProcessBuilder launch) throws GeneralSecurityException, IOException {
-        return start(launch, derive(master(Paths.get(launch.environment().get("DSH_HOME")))));
+    interface KeySource {
+        byte[] load() throws GeneralSecurityException, IOException;
+    }
+
+    static Process start(ProcessBuilder launch, Consumer<Exception> unavailable) throws IOException {
+        Path home = Paths.get(launch.environment().get("DSH_HOME"));
+        return start(launch, () -> derive(master(home)), unavailable);
+    }
+
+    static Process start(ProcessBuilder launch, KeySource source, Consumer<Exception> unavailable) throws IOException {
+        final byte[] key;
+        launch.environment().remove("RELINK_SESSION_CREDENTIALS");
+        try {
+            key = source.load();
+        } catch (GeneralSecurityException | IOException | RuntimeException failure) {
+            unavailable.accept(failure);
+            launch.environment().put("RELINK_SESSION_CREDENTIALS", "1");
+            return launch.start();
+        }
+        return start(launch, key);
     }
 
     static Process start(ProcessBuilder launch, byte[] key) throws IOException {
