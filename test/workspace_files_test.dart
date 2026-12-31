@@ -24,6 +24,7 @@ void main() {
     const log = '{"seq":1}\n{"seq":2}';
     File('${root.path}/session.jsonl').writeAsStringSync(log);
     File('${root.path}/.hidden').writeAsStringSync('hidden');
+    Directory('${root.path}/.relink-keys').createSync();
     final chat = ChatState(
       const PreviewStore(),
       saved: const {
@@ -82,6 +83,7 @@ void main() {
 
     await tap(find.text('浏览文件'), until: find.text('memory'));
     expect(find.text('.hidden'), findsOneWidget);
+    expect(find.text('.relink-keys'), findsNothing);
     expect(find.text('memory'), findsOneWidget);
     expect(tester.widget<Image>(find.byType(Image)).image, isA<ResizeImage>());
     await tap(find.text('photo.png'), until: find.byType(InteractiveViewer));

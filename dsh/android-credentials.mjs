@@ -87,21 +87,4 @@ export class AndroidCredentialFile {
     this.#raw = raw
     this.#text = text
   }
-
-  async initial(filename, locked, validate) {
-    const raw = await readFile(filename, 'utf8')
-    if (raw.startsWith(header)) return this.#decode(raw)
-    return locked(async () => {
-      const current = await readFile(filename, 'utf8')
-      if (current.startsWith(header)) return this.#decode(current)
-      if (!current.trim() || current.startsWith('RELINK-DSH-')) throw Error('Invalid Android credentials')
-      try {
-        validate(current)
-      } catch {
-        throw Error('Invalid Android credentials')
-      }
-      await this.write(filename, current, { mode: 0o600, dirMode: 0o700 })
-      return current
-    })
-  }
 }

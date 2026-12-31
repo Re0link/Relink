@@ -179,12 +179,8 @@ internal object LocalDshHost {
         trace.mark("runtime_ready")
         watchDns(context, resolver)
         trace.mark("spawn")
-        val process = DshCredentialKey.start(launch) { failure ->
-            val causes = generateSequence<Throwable>(failure) { it.cause }.take(6).toList()
-            val code = if (android.os.Build.VERSION.SDK_INT >= 33) {
-                causes.filterIsInstance<android.security.KeyStoreException>().firstOrNull()?.numericErrorCode
-            } else null
-            trace.mark("credentials=session cause=${causes.last().javaClass.simpleName} keystoreCode=$code")
+        val process = DshCredentialKey.start(launch, context.noBackupFilesDir.toPath()) { failure ->
+            trace.mark("credentials=session cause=${failure.javaClass.simpleName}")
         }
         val replies = LinkedBlockingQueue<String>()
         val owner = Host(process, replies)

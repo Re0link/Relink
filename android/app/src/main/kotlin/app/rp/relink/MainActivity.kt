@@ -206,6 +206,7 @@ class MainActivity : FlutterActivity() {
                 "sealCloudPassword", "openCloudPassword" -> fileIo.execute {
                     val value = runCatching {
                         CloudPassword.transform(
+                            applicationContext.noBackupFilesDir.toPath(),
                             call.method == "sealCloudPassword",
                             call.argument<String>("binding").orEmpty(),
                             call.argument<String>("value").orEmpty()

@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import { unlockCredentials } from './android-credentials.mjs'
 
-const filename = '.credentials.yaml'
+const filename = '.relink-credentials'
 const old = 'fake-existing-chat-value'
 const next = 'fake-voice-value-测试'
 const mode = process.argv[2]
@@ -34,11 +34,11 @@ if (!mode) {
     run('short', Buffer.alloc(0))
     run('session', Buffer.alloc(0))
     assert.deepEqual(await readdir(root), [])
+    await writeFile(join(root, '.credentials.yaml'), 'unreadable fixture')
     boot(true)
     assert.ok(!(await readdir(root)).includes(filename))
     run('new')
-    await writeFile(join(root, filename), 'version: 1\nrefs:\n  CHAT_API_KEY: ' + old + '\n', {mode: 0o600})
-    run('convert')
+    run('reload')
     const sealed = await readFile(join(root, filename), 'utf8')
     boot(true)
     assert.ok(await readFile(join(root, filename), 'utf8') === sealed, 'session changed sealed credentials')
@@ -53,6 +53,7 @@ if (!mode) {
       run('invalid')
       assert.equal(await readFile(join(root, filename), 'utf8'), broken)
     }
+    assert.equal(await readFile(join(root, '.credentials.yaml'), 'utf8'), 'unreadable fixture')
     console.log('Android credentials OK')
   } finally {
     await rm(root, {recursive: true, force: true})
@@ -116,12 +117,12 @@ async function checkProvider(url, hooks) {
     const raw = await readFile(file, 'utf8')
     assert.match(raw, /^RELINK-DSH-GCM-1\.[\w-]+$/)
     for (const value of [old, next, 'CHAT_API_KEY', 'fake-grant']) assert.ok(!raw.includes(value))
-    assert.deepEqual((await readdir(root)).filter(name => name.includes('credentials')), [filename])
+    assert.deepEqual((await readdir(root)).filter(name => name.startsWith(filename)), [filename])
     return raw
   }
   if (mode === 'invalid') {
     const provider = new LocalCredentialProvider(ctx, config)
-    await assert.rejects(provider.loadInitial(), /Invalid Android credentials/)
+    await assert.rejects(provider.loadInitial(), /Cannot authenticate/)
     assert.equal(seals, 0)
   } else if (mode === 'reject') {
     const provider = new LocalCredentialProvider(ctx, config)
@@ -151,20 +152,22 @@ async function checkProvider(url, hooks) {
       await provider.set('CHAT_API_KEY', old)
       await disk()
       assert.deepEqual([seals, opens], [1, 0])
-    } else if (mode === 'convert') {
+    } else if (mode === 'reload') {
       await disk()
+      const initial = [seals, opens]
       for (let i = 0; i < 100; i++) {
         assert.equal((await provider.resolve('CHAT_API_KEY')).value, old)
         await provider.describe('CHAT_API_KEY')
         await provider.reconcileFromDisk()
       }
-      assert.deepEqual([seals, opens], [1, 0])
+      assert.deepEqual(initial, [0, 1])
+      assert.deepEqual([seals, opens], initial)
       await Promise.all([
         provider.set('RELINK_VOICE_DEMO', next),
         provider.modifyRecord('demo/account', () => ({kind: 'grant', payload: {token: 'fake-grant'}})),
       ])
       await disk()
-      assert.deepEqual([seals, opens], [3, 0])
+      assert.deepEqual([seals, opens], [2, 1])
     } else if (mode === 'restart') {
       assert.equal((await provider.resolve('CHAT_API_KEY')).value, old)
       assert.equal((await provider.resolve('RELINK_VOICE_DEMO')).value, next)

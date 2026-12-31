@@ -17,12 +17,11 @@ class CloudLogin {
     try {
       final data = jsonDecode(raw);
       if (data case [String host, int port, String user, ...final rest]) {
-        final sealed = rest.firstOrNull;
-        return CloudLogin._(
-          owner,
-          CloudEndpoint(host, port, user),
-          sealed is String && sealed.isNotEmpty ? sealed : null,
-        );
+        final sealed = switch (rest.firstOrNull) {
+          {'password': String value} when value.isNotEmpty => value,
+          _ => null,
+        };
+        return CloudLogin._(owner, CloudEndpoint(host, port, user), sealed);
       }
     } on FormatException {
       return null;
@@ -72,7 +71,12 @@ class CloudLogin {
 
   Future<void> _store() => SharedPreferencesAsync().setString(
     'ssh.last.$owner',
-    jsonEncode([endpoint.host, endpoint.port, endpoint.user, ?_sealed]),
+    jsonEncode([
+      endpoint.host,
+      endpoint.port,
+      endpoint.user,
+      if (_sealed != null) {'password': _sealed},
+    ]),
   );
 
   Future<void> forget() => CloudLogin._(owner, endpoint, null)._store();

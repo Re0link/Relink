@@ -564,6 +564,13 @@ void main() {
       );
       final prefs = SharedPreferencesAsync();
       await prefs.setString('ssh.pin.${ep.id}', pin);
+        await prefs.setString(
+          'ssh.last.demo',
+          jsonEncode([ep.host, ep.port, ep.user, 'old-ciphertext']),
+        );
+        final previous = (await CloudLogin.load('demo'))!;
+        expect(previous.endpoint.id, ep.id);
+        expect(previous.remembered, isFalse);
       await CloudLogin.save('demo', ep, pin, secret);
       expect(
         jsonEncode(await prefs.getAll()),
@@ -618,7 +625,7 @@ void main() {
     },
   );
 
-  testWidgets('SSH never saves plaintext when Keystore is unavailable', (
+  testWidgets('SSH never saves plaintext when private storage is unavailable', (
     tester,
   ) async {
     final messenger = tester.binding.defaultBinaryMessenger;

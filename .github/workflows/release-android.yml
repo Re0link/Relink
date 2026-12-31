@@ -56,9 +56,8 @@ jobs:
           pnpm --dir dsh install --frozen-lockfile --ignore-scripts
           pnpm --dir dsh build
           node dsh/android-credentials-test.mjs
-          sdk="$ANDROID_HOME/platforms/android-36/android.jar"
-          javac -cp "$sdk" -d build/key-check android/app/src/main/java/app/rp/relink/DshCredentialKey.java tool/DshCredentialKeyCheck.java
-          java -cp "build/key-check:$sdk" app.rp.relink.DshCredentialKeyCheck
+          javac -d build/key-check android/app/src/main/java/app/rp/relink/{PrivateCredentialKeys,DshCredentialKey,CloudPassword}.java tool/DshCredentialKeyCheck.java
+          java -cp build/key-check app.rp.relink.DshCredentialKeyCheck
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" python3 tool/pack_android_dsh.py
       - name: Test updates and build unsigned APK
         run: |

@@ -178,6 +178,7 @@ class _FolderState extends State<_Folder> {
         await for (final item in dir.list(followLinks: false)) {
           if (!mounted) return;
           final name = item.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+          if (name == '.relink-keys') continue;
           if (item is Link) {
             rows.add((
               name: name,

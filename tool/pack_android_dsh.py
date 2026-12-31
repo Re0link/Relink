@@ -75,6 +75,9 @@ def patch_android_package(name, contents, carrier, package_path):
     source = contents.decode('utf8')
     if name == '@deepseek-ai/dsh-credentials-local':
         helper = posixpath.relpath('android-credentials.mjs', f'{package_path}/lib')
+        source = source.replace('".credentials.yaml"', '".relink-credentials"')
+        if source.count('".relink-credentials"') != 2:
+            raise ValueError('Unexpected Android credential file name')
         source = replace_once(source, 'this.spec = resolveSpec(config);',
                               'this.spec = resolveSpec(config);\n\t\tthis.vault = new AndroidCredentialFile(writeFileAtomic);')
         # Session edits still use the provider's operation queue. Never watch, lock or reload the sealed file.
@@ -91,11 +94,8 @@ def patch_android_package(name, contents, carrier, package_path):
             raise ValueError('Unexpected Android credential locking paths')
         source = source.replace('await writeFileAtomic(this.spec.filename,', 'await this.vault.write(this.spec.filename,')
         read = 'await readFile(this.spec.filename, "utf8")'
-        source = source.replace(read, '''await this.vault.initial(this.spec.filename,
-            task => withFileLock(this.spec.filename, task, { waitMs: DOCUMENT_LOCK_WAIT_MS }),
-            text => parseCredentialsDocument(renderFlatLayoutMigration(text) ?? text, this.spec.filename))''', 1)
         source = source.replace(read, 'await this.vault.read(this.spec.filename)')
-        if source.count('this.vault.write(') != 4 or source.count('this.vault.read(') != 2:
+        if source.count('this.vault.write(') != 4 or source.count('this.vault.read(') != 3:
             raise ValueError('Unexpected Android credential storage paths')
         return (f'import {{ AndroidCredentialFile }} from "{helper}";\n' + source).encode('utf8'), []
     if name == '@deepseek-ai/dsh-util-ripgrep':
