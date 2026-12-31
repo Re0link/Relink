@@ -14,6 +14,7 @@ import 'chat.dart';
 import 'chat_beauty.dart';
 import 'font_library.dart';
 import 'chat_state.dart';
+import 'cloud_host.dart';
 import 'controls.dart';
 import 'lobby.dart';
 import 'lobby_tab.dart';
@@ -82,6 +83,7 @@ class RelinkApp extends StatefulWidget {
 class _RelinkAppState extends State<RelinkApp> {
   final _draft = TextEditingController();
   final _lobby = GlobalKey<LobbyState>();
+  final _approvals = ApprovalNavigation();
   final _lobbySurface = SnapshotController();
   final _focus = FocusNode();
   AppLifecycleListener? _lifecycle;
@@ -106,8 +108,13 @@ class _RelinkAppState extends State<RelinkApp> {
         const MethodChannel('app.rp.preview/platform').setMethodCallHandler((
           call,
         ) async {
+          if (call.method == 'openApproval' ||
+              call.method == 'rejectApproval') {
+            return _handleApproval(call);
+          }
           if (call.method == 'localDshExited')
             await widget.chat.localDshExited();
+          return null;
         });
       }
       _lifecycle = AppLifecycleListener(
@@ -118,6 +125,63 @@ class _RelinkAppState extends State<RelinkApp> {
   }
 
   void _prepareDshDraft() => widget.chat.prepareDshDraft(_draft.text);
+
+  Future<bool> _handleApproval(MethodCall call) async {
+    if (call.arguments case {
+      'source': final String source,
+      'owner': final String owner,
+      'sessionId': final String session,
+      'id': final String request,
+    }) {
+      final local = widget.chat;
+      final link = source == 'local' ? null : CloudHosts.of(local).value;
+      if (source != 'local' &&
+          (link == null ||
+              link.closed ||
+              link.owner != owner ||
+              link.chat.cloudOrigin != source))
+        return false;
+      final chat = link?.chat ?? local;
+      final remote = link == null
+          ? local.localDshConnection
+          : chat.dshConnection;
+      if (remote == null) return false;
+      final record = chat.conversations
+          .where(
+            (row) =>
+                row.dshSession == session &&
+                row.dshOrigin == chat.dshOrigin &&
+                local.existingRoleId(row.role) == owner,
+          )
+          .firstOrNull;
+      if (record == null) return false;
+      if (call.method == 'rejectApproval') {
+        try {
+          await remote.answerReview(session, request, false);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+      if (_approvals.open(record.id, link)) return true;
+      final lobby = _lobby.currentContext;
+      if (lobby == null) return false;
+      Navigator.of(lobby).popUntil((route) => route.isFirst);
+      if (link != null) {
+        chat.open(record.id);
+        _approvals.initialCloud = link;
+      }
+      unawaited(
+        _openLobbyChat(
+          lobby,
+          id: link == null ? record.id : null,
+          role: record.role,
+        ),
+      );
+      return true;
+    }
+    return false;
+  }
 
   Future<void> _openLobbyChat(
     BuildContext context, {
@@ -227,6 +291,7 @@ class _RelinkAppState extends State<RelinkApp> {
     context,
     (_) => ChatPage(
       chat: widget.chat,
+      approvals: _approvals,
       draft: _draft,
       focus: _focus,
       startCall: call,

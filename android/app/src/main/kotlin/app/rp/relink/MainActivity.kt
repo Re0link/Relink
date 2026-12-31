@@ -31,6 +31,7 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val submissionOwner = Any()
     private var exitHandler: (() -> Unit)? = null
+    private var approvalBridge: MethodChannel? = null
     private var documentExport: Pair<(java.io.OutputStream) -> Unit, MethodChannel.Result>? = null
     private var richHtml: RichHtmlFactory? = null
     private var speechResult: MethodChannel.Result? = null
@@ -66,12 +67,17 @@ class MainActivity : FlutterActivity() {
             RichHtmlFactory.type, RichHtmlFactory(messenger).also { richHtml = it },
         )
         val platform = MethodChannel(messenger, "app.rp.preview/platform")
+        approvalBridge = platform
+        ApprovalNotifications.bind(platform)
         exitHandler = { platform.invokeMethod("localDshExited", null) }
         LocalDshHost.onExit = exitHandler
         platform.setMethodCallHandler { call, result ->
             val storage = getSharedPreferences("rp_preview", MODE_PRIVATE)
             when (call.method) {
                 "androidSettingsStatus" -> result.success(AndroidSettings.status(this, call.arguments as? String))
+                "setEnhancedKeepAlive" -> result.success(
+                    DshTaskService.setEnhanced(applicationContext, call.arguments == true)
+                )
                 "openAndroidSettings" -> result.success(AndroidSettings.open(this, call.arguments as? String))
                 "spacePreview" -> captureSpacePreview(this, call.arguments as String, result)
                 "companionHaptic" -> {
@@ -178,6 +184,14 @@ class MainActivity : FlutterActivity() {
                 "readLocalDshHistory" -> LocalDshHost.readHistory(
                     applicationContext, call.arguments<List<String>>().orEmpty(), result,
                 )
+                "cloudApprovals" -> {
+                    val source = call.argument<String>("source")
+                    val items = call.argument<List<*>>("items")
+                    if (source != null && source.startsWith("ssh.") && items != null) {
+                        ApprovalNotifications.replace(applicationContext, source, org.json.JSONArray(items))
+                    }
+                    result.success(null)
+                }
                 "localDshAlive" -> result.success(LocalDshHost.isAlive())
                 "systemFilesPath" -> result.success(applicationContext.dataDir.path)
                 "workspacePath" -> result.success(LocalDshHost.workspace(applicationContext).path)
@@ -472,9 +486,12 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         UpdateService.open(intent)
+        ApprovalNotifications.open(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        ApprovalNotifications.unbind(approvalBridge)
+        approvalBridge = null
         UpdateService.detach()
         if (LocalDshHost.onExit === exitHandler) LocalDshHost.onExit = null
         exitHandler = null

@@ -79,24 +79,51 @@ part 'companion_edit.dart';
 part 'portrait_studio.dart';
 part 'portrait_video_editor.dart';
 
+class ApprovalNavigation {
+  _ChatPaneState? _pane;
+  CloudLink? initialCloud;
+
+  bool open(String id, CloudLink? link) {
+    final pane = _pane;
+    if (pane == null || !pane.mounted) return false;
+    final route = ModalRoute.of(pane.context);
+    if (route == null || !route.isActive) return false;
+    Navigator.of(pane.context).popUntil((candidate) => candidate == route);
+    final drawer = pane._drawer.currentState;
+    if (drawer != null && drawer.active) unawaited(drawer.settle(false));
+    pane._visible._stage.currentState?.change(false);
+    if (link == null) {
+      pane._returnLocal();
+      pane._selectConversation(id);
+    } else {
+      pane._chooseRole(link.role);
+      pane._selectCloud(link, id);
+    }
+    return true;
+  }
+}
+
 class ChatPage extends StatelessWidget {
   const ChatPage({
     super.key,
     required this.chat,
     required this.draft,
     required this.focus,
+    this.approvals,
     this.onClosePreview,
     this.startCall = false,
   });
   final ChatState chat;
   final TextEditingController draft;
   final FocusNode focus;
+  final ApprovalNavigation? approvals;
   final VoidCallback? onClosePreview;
   final bool startCall;
 
   @override
   Widget build(BuildContext context) => _ChatPane(
     chat: chat,
+    approvals: approvals,
     draft: draft,
     focus: focus,
     onClosePreview: onClosePreview,
@@ -108,6 +135,7 @@ class _ChatPane extends StatefulWidget {
   const _ChatPane({
     super.key,
     required this.chat,
+    this.approvals,
     this.draft,
     this.focus,
     this.onClosePreview,
@@ -121,6 +149,7 @@ class _ChatPane extends StatefulWidget {
   final VoidCallback? onClosePreview, openDrawer;
   final bool startCall;
   final CloudLink? link;
+  final ApprovalNavigation? approvals;
 
   @override
   State<_ChatPane> createState() => _ChatPaneState();
@@ -195,6 +224,15 @@ class _ChatPaneState extends State<_ChatPane> {
   void initState() {
     super.initState();
     widget.link?.attach();
+    widget.approvals?._pane = this;
+    final initial = widget.approvals?.initialCloud;
+    widget.approvals?.initialCloud = null;
+    if (initial != null &&
+        !initial.closed &&
+        CloudHosts.of(widget.chat).value == initial) {
+      _selected = initial;
+      CloudHosts.of(widget.chat).addListener(_checkConnection);
+    }
     _actionErrors = widget.chat.actionErrors.listen((message) {
       if (mounted &&
           _selected == null &&
@@ -341,6 +379,7 @@ class _ChatPaneState extends State<_ChatPane> {
 
   @override
   void dispose() {
+    if (widget.approvals?._pane == this) widget.approvals?._pane = null;
     if (_selected != null)
       CloudHosts.of(widget.chat).removeListener(_checkConnection);
     unawaited(_actionErrors.cancel());

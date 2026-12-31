@@ -37,6 +37,23 @@ class _Tunnel extends Fake implements CloudTunnel {
       '/cloud/.work-roles/$owner/$token';
 }
 
+class _ApprovalRemote extends Fake implements DshRemote {
+  final reads = <Completer<Map<String, Object?>>>[];
+  int cancelled = 0;
+  @override
+  Future<Map<String, Object?>> approvalAlerts(
+    String owner,
+    String? version,
+    Future<void> stop,
+  ) {
+    expect(owner, 'mi');
+    stop.then((_) => cancelled++);
+    final reply = Completer<Map<String, Object?>>();
+    reads.add(reply);
+    return reply.future;
+  }
+}
+
 class _Remote extends Fake implements DshRemote {
   int accountReads = 0, logins = 0, initialized = 0;
   @override
@@ -151,6 +168,45 @@ class _Chat extends ChatState {
 }
 
 void main() {
+  test(
+    'one approval feed ignores heartbeats and late background responses',
+    () async {
+      final remote = _ApprovalRemote();
+      final notices = <List>[];
+      final watch = CloudApprovalWatch(
+        remote,
+        'mi',
+        (items) async => notices.add(items),
+      );
+      watch.start();
+      watch.start();
+      expect(remote.reads, hasLength(1));
+      Future<void> reply(String version, List items) async {
+        remote.reads.last.complete({'version': version, 'items': items});
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      await reply('empty', []);
+      expect(notices, isEmpty);
+      for (var i = 0; i < 10; i++) {
+        await reply('v1', ['first']);
+      }
+      expect(notices, [
+        ['first'],
+      ]);
+      await reply('v2', []);
+      await reply('v3', ['next']);
+      watch.stop();
+      await reply('v4', ['late']);
+      expect(remote.cancelled, 1);
+      expect(notices, [
+        ['first'],
+        [],
+        ['next'],
+        [],
+      ]);
+    },
+  );
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -231,10 +287,16 @@ void main() {
       expect(cloud.roleCover('Alice'), same(parent.roleCover('Alice')));
       expect(cloud.backgrounds, same(parent.backgrounds));
       expect(cloud.profile, same(parent.profile));
+      final approvals = ApprovalNavigation();
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
-            home: ChatPage(chat: parent, draft: draft, focus: focus),
+            home: ChatPage(
+              chat: parent,
+              draft: draft,
+              focus: focus,
+              approvals: approvals,
+            ),
           ),
         ),
       );
@@ -317,6 +379,14 @@ void main() {
       await select('本地记录');
       expect(find.text('手机内容'), findsOneWidget);
       expect(draft.text, '本机草稿');
+      expect(approvals.open('same', link), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('主机内容'), findsOneWidget);
+      expect(approvals.open('same', null), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('手机内容'), findsOneWidget);
+      expect(draft.text, '本机草稿');
+      expect(tester.state(find.byType(PushSidebar)), same(drawer));
       await openDrawer();
       await select('远端记录');
       await openDrawer();

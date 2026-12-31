@@ -1365,6 +1365,92 @@ void main() {
   );
 
   testWidgets(
+    'idle portrait tracks delegation and immediately prioritizes approval',
+    (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('app.rp.preview/keyboard'),
+        (_) async => null,
+      );
+      tester.platformDispatcher.defaultRouteNameTestValue = '/chat';
+      addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+      final chat = _PortraitChat();
+      addTearDown(chat.dispose);
+      await tester.pumpWidget(RelinkApp(chat: chat, version: 'test'));
+      await tester.pumpAndSettle();
+      final nodes = chat.history;
+      chat.begin();
+      chat.step('tool-call', tool: 'subagent', open: true);
+      await tester.pump();
+      nodes.runningSubagents.value = 2;
+      chat.finish();
+      nodes.apply({
+        'cursor': {'epoch': 'a', 'version': 2},
+        'runningSubagents': 2,
+        'snapshot': {'order': [], 'nodes': []},
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('2 个子智能体工作中'), findsOneWidget);
+      final label = find.text('2 个子智能体工作中');
+      final element = tester.element(label);
+      final render = tester.renderObject(label);
+      final oldBuild = debugOnRebuildDirtyWidget,
+          oldPaint = debugOnProfilePaint;
+      final oldLayout = debugPrintLayouts, log = debugPrint;
+      var builds = 0, layouts = 0, paints = 0;
+      debugOnRebuildDirtyWidget = (e, _) {
+        if (identical(e, element)) builds++;
+      };
+      debugOnProfilePaint = (r) {
+        if (identical(r, render)) paints++;
+      };
+      debugPrintLayouts = true;
+      debugPrint = (message, {wrapWidth}) {
+        if (message?.startsWith('Laying out') == true &&
+            message!.contains(render.toStringShort()))
+          layouts++;
+      };
+      try {
+        for (var version = 3; version <= 12; version++) {
+          nodes.apply({
+            'cursor': {'epoch': 'a', 'version': version},
+            if (version.isEven) 'runningSubagents': 2,
+            'changes': [
+              {'version': version, 'removed': [], 'upserts': []},
+            ],
+          });
+          await tester.pump();
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = oldBuild;
+        debugOnProfilePaint = oldPaint;
+        debugPrintLayouts = oldLayout;
+        debugPrint = log;
+      }
+      expect(tester.element(label), same(element));
+      expect((builds, layouts, paints), (0, 0, 0));
+      nodes.review.value = {'kind': 'approval', 'id': 'check'};
+      await tester.pump();
+      expect(find.text('等待批准'), findsOneWidget);
+      expect(find.text('2 个子智能体工作中'), findsNothing);
+      nodes.runningSubagents.value = 1;
+      nodes.review.value = {'kind': 'phoneChoice'};
+      await tester.pump();
+      expect(find.text('等待批准'), findsNothing);
+      expect(find.text('1 个子智能体工作中'), findsOneWidget);
+      nodes.review.value = null;
+      nodes.apply({
+        'cursor': {'epoch': 'a', 'version': 13},
+        'runningSubagents': 0,
+        'changes': [
+          {'version': 13, 'removed': [], 'upserts': []},
+        ],
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('1 个子智能体工作中'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'reply dots repaint without rebuilding or laying out the caption',
     (tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

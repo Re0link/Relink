@@ -84,8 +84,8 @@ internal object ReplyNotifications {
             .build()
     }
 
-    // Read on the worker before the first post. Some launchers keep the
-    // initial MessagingStyle sender even if an icon is supplied later.
+    // Initial service status uses no MessagingStyle sender. Only add the
+    // sender after decoding the avatar so launchers cache the right icon.
     fun loadAvatar(context: Context, role: ReplyRole, ready: (Bitmap?) -> Unit) {
         worker.execute {
             val picture = runCatching {

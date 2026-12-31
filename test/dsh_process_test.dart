@@ -68,6 +68,119 @@ void main() {
     },
   );
 
+  testWidgets('process sheet keeps stage text evenly spaced between groups', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 2.5;
+    tester.view.physicalSize = const Size(900, 1980);
+    addTearDown(tester.view.reset);
+    final nodes = DshChatNodes();
+    addTearDown(nodes.dispose);
+    final start = DateTime.now().millisecondsSinceEpoch;
+    DshJson stage(String text) => _row('stage', 'assistant-step', 66, {
+      'turn': 9,
+      'status': 'settled',
+      'blocks': [
+        {'kind': 'reasoning', 'text': '分析请求'},
+        {'kind': 'text', 'text': text},
+      ],
+    });
+    DshJson group(String key, String label, String member) => {
+      'key': key,
+      'label': label,
+      'data': {'turn': 9, 'closed': true},
+      'members': [
+        {'kind': 'node', 'key': member},
+      ],
+    };
+    const message = '好的，我会给你一张填写密钥的卡片。';
+    nodes.apply({
+      'cursor': {'epoch': 'spacing', 'version': 1},
+      'snapshot': {
+        'order': ['process', 'stage', 'tool'],
+        'nodes': [
+          _control(start, steps: 1, end: start + 1200),
+          stage('\n\n$message'),
+          _tool(start, done: true),
+        ],
+        'flow': [
+          {'kind': 'node', 'key': 'process'},
+          {'kind': 'group', 'key': 'a'},
+          {'kind': 'node', 'key': 'stage', 'groupPart': 'response'},
+          {'kind': 'group', 'key': 'b'},
+        ],
+        'groups': [group('a', '已完成分析', 'stage'), group('b', '已调用工具', 'tool')],
+      },
+    });
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: DshProcessCapsule(nodes.process(9)!))),
+    );
+    await tester.tap(find.byKey(const ValueKey('dsh-process-pill')));
+    await tester.pumpAndSettle();
+    final before = find.text('已完成分析');
+    final after = find.text('已调用工具');
+    double distance() =>
+        tester.getCenter(after).dy - tester.getCenter(before).dy;
+    final padded = distance();
+    var version = 1;
+    Future<void> update(String text) async {
+      nodes.apply({
+        'cursor': {'epoch': 'spacing', 'version': ++version},
+        'changes': [
+          {
+            'version': version,
+            'removed': [],
+            'upserts': [stage(text)],
+          },
+        ],
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await update(message);
+    expect(padded, distance());
+    expect(distance(), 78);
+    final center = tester.getCenter(find.text(message)).dy;
+    expect(
+      center - tester.getCenter(before).dy,
+      closeTo(tester.getCenter(after).dy - center, .1),
+    );
+    final header = tester.element(before);
+    final render = tester.renderObject(before);
+    final oldBuild = debugOnRebuildDirtyWidget, oldPaint = debugOnProfilePaint;
+    final oldLayout = debugPrintLayouts, log = debugPrint;
+    var builds = 0, layouts = 0, paints = 0;
+    debugOnRebuildDirtyWidget = (e, _) {
+      if (identical(e, header)) builds++;
+    };
+    debugOnProfilePaint = (r) {
+      if (identical(r, render)) paints++;
+    };
+    debugPrintLayouts = true;
+    debugPrint = (message, {wrapWidth}) {
+      if (message?.startsWith('Laying out') == true &&
+          message!.contains(render.toStringShort()))
+        layouts++;
+    };
+    try {
+      for (var i = 0; i < 8; i++) {
+        await update('\n\n阶段 $i');
+        expect(find.text('阶段 $i'), findsOneWidget);
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = oldBuild;
+      debugOnProfilePaint = oldPaint;
+      debugPrintLayouts = oldLayout;
+      debugPrint = log;
+    }
+    expect(tester.element(before), same(header));
+    expect((builds, layouts, paints), (0, 0, 0));
+    await update('\r\n  \r\n第一段\n\n第二段\r\n');
+    expect(find.text('第一段\n\n第二段'), findsOneWidget);
+    await update(' \n\n ');
+    expect(distance(), 40);
+  });
+
   testWidgets('context injection shows tool changes and follows its own row', (
     tester,
   ) async {

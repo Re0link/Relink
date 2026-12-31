@@ -2314,6 +2314,7 @@ Widget? _replyVoice(
 class _DshRow extends StatelessWidget {
   const _DshRow(
     this.row, {
+    this.stageText,
     this.reaction,
     this.companion = false,
     this.firstInTimeline = false,
@@ -2349,6 +2350,7 @@ class _DshRow extends StatelessWidget {
   final DshChatRow row;
   final ValueListenable<MessageReaction?>? reaction;
   final String? tailText;
+  final String? stageText;
   final bool companion;
   final bool firstInTimeline;
   final ChatDisplay display;
@@ -2437,11 +2439,11 @@ class _DshRow extends StatelessWidget {
     final parsed = user
         ? splitMessageQuote(userText?.call(row.text) ?? row.text)
         : null;
-    final body = parsed?.body ?? row.text;
+    final body = stageText ?? parsed?.body ?? row.text;
     final attachments = user
         ? previewFiles ?? row.attachments
         : const <ChatAttachment>[];
-    final hasBody = body.trim().isNotEmpty;
+    final hasBody = stageText != null || body.trim().isNotEmpty;
     if (!hasBody && attachments.isEmpty) return const SizedBox.shrink();
     if (traceDsh && assistant) {
       developer.Timeline.instantSync(

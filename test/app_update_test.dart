@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/rendering.dart'
     show debugOnProfilePaint, debugPrintLayouts;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -24,6 +27,183 @@ Map<String, Object?> release({String? notes}) => {
 };
 
 void main() {
+  void mockAndroid(WidgetTester t, {bool preview = false}) {
+    PackageInfo.setMockInitialValues(
+      appName: 'Relink',
+      packageName: preview ? 'app.rp.preview.flutterdev' : 'com.relink.app',
+      version: '0.1.0',
+      buildNumber: '2252',
+      buildSignature: '',
+    );
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(AppUpdates.channel, (_) async => null);
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(AppUpdates.channel, null),
+    );
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  }
+
+  testWidgets(
+    'foreground update opens over chat once per version without replacing chat',
+    (t) async {
+      mockAndroid(t);
+      var reads = 0, opens = 0, changes = 0;
+      var code = 2252;
+      final updates = AppUpdates(
+        now: t.binding.clock.now,
+        readManifest: () async {
+          reads++;
+          final data = release();
+          (data['latest'] as Map)['versionCode'] = code;
+          return data;
+        },
+      );
+      updates.status.addListener(() => changes++);
+      final chat = ChatState(
+        const PreviewStore(),
+        chats: const [Conversation('current', '小测', [])],
+      )..open('current');
+      addTearDown(chat.dispose);
+      await t.pumpWidget(RelinkApp(chat: chat, version: 'test'));
+      await t.pumpAndSettle();
+      final lobby = t.element(find.byType(Lobby));
+      await updates.attach(() {
+        opens++;
+        unawaited(showAppUpdate(lobby, updates));
+      });
+      try {
+        await t.pump();
+        expect((reads, opens), (1, 0));
+        final due = t.binding.clock.now().add(const Duration(minutes: 10));
+        unawaited(Navigator.of(lobby).pushNamed<void>('/chat'));
+        await t.pumpAndSettle();
+        final route = ModalRoute.of(
+          t.element(find.byType(EditableText).first),
+        )!;
+        code++;
+        await t.pump(
+          due.difference(t.binding.clock.now()) - const Duration(seconds: 1),
+        );
+        expect((reads, opens), (1, 0));
+        await t.pump(const Duration(seconds: 1));
+        await t.pumpAndSettle();
+        expect(find.text('发现新版本'), findsOneWidget);
+        expect((reads, opens, changes), (2, 1, 1));
+        await t.tap(find.text('稍后再说'));
+        await t.pumpAndSettle();
+        expect(route.isCurrent, isTrue);
+        for (var i = 0; i < 3; i++) {
+          await t.pump(const Duration(minutes: 10));
+        }
+        expect((reads, opens, changes), (5, 1, 1));
+        code++;
+        await t.pump(const Duration(minutes: 10));
+        await t.pumpAndSettle();
+        expect((reads, opens), (6, 2));
+        expect(find.text('发现新版本'), findsOneWidget);
+        await t.tap(find.text('稍后再说'));
+        await t.pumpAndSettle();
+        updates.receive({'phase': 'downloading'});
+        await t.pump(const Duration(minutes: 20));
+        expect(reads, 6);
+      } finally {
+        updates.detach();
+      }
+    },
+  );
+
+  testWidgets(
+    'automatic check waits for resume, coalesces transitions and stops on detach',
+    (t) async {
+      mockAndroid(t);
+      var reads = 0, opens = 0;
+      final response = Completer<Map>();
+      final updates = AppUpdates(
+        now: t.binding.clock.now,
+        readManifest: () async {
+          reads++;
+          if (reads == 1) throw const FormatException();
+          return response.future;
+        },
+      );
+      void hide() {
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      }
+
+      void show() {
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      }
+
+      await updates.attach(() => opens++);
+      try {
+        await t.pump();
+        for (var i = 0; i < 10; i++) {
+          hide();
+          show();
+          await t.pump();
+        }
+        expect(reads, 1);
+        hide();
+        await t.pump(const Duration(minutes: 30));
+        expect(reads, 1);
+        show();
+        await t.pump();
+        expect(reads, 2);
+        hide();
+        response.complete(release());
+        await t.pump();
+        expect(opens, 0);
+        show();
+        expect(opens, 1);
+      } finally {
+        updates.detach();
+      }
+      await t.pump(const Duration(minutes: 20));
+      expect((reads, opens), (2, 1));
+    },
+  );
+
+  testWidgets('manual check joins startup and owns the only prompt', (t) async {
+    mockAndroid(t);
+    var reads = 0, opens = 0;
+    final response = Completer<Map>();
+    final updates = AppUpdates(
+      readManifest: () {
+        reads++;
+        return response.future;
+      },
+    );
+    await updates.attach(() => opens++);
+    try {
+      final manual = updates.check();
+      response.complete(release());
+      expect(await manual, isTrue);
+      expect(updates.phase, UpdatePhase.available);
+      expect((reads, opens), (1, 0));
+    } finally {
+      updates.detach();
+    }
+  });
+
+  testWidgets('preview never polls stable releases', (t) async {
+    mockAndroid(t, preview: true);
+    var reads = 0;
+    final updates = AppUpdates(
+      readManifest: () async {
+        reads++;
+        return release();
+      },
+    );
+    await updates.attach(() => fail('Unexpected stable update'));
+    await t.pump(const Duration(minutes: 20));
+    updates.detach();
+    expect(reads, 0);
+  });
+
   test(
     'manifest uses Android installed versionCode and rejects wrong scheme, path and digest',
     () {

@@ -1,5 +1,10 @@
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb, mapEquals;
+    show
+        TargetPlatform,
+        ValueNotifier,
+        defaultTargetPlatform,
+        kIsWeb,
+        mapEquals;
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException, PlatformException;
 import 'package:material_ui/material_ui.dart' hide MenuAnchor;
@@ -166,6 +171,9 @@ class SettingsPage extends StatelessWidget {
                       value: _ServiceStatus(chat),
                       onTap: () => _openService(context, chat),
                     ),
+                    if (!kIsWeb &&
+                        defaultTargetPlatform == TargetPlatform.android)
+                      const _KeepAliveEntry(),
                   ]),
                 ],
               ],

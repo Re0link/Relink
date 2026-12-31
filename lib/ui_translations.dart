@@ -1,4 +1,11 @@
 const uiTranslations = <String, List<String>>{
+  "增强后台保活": ["Enhanced background activity", "バックグラウンド動作の強化", "Mejorar la actividad en segundo plano", "Activité en arrière-plan renforcée", "Hintergrundbetrieb verbessern", "Усиленная фоновая работа", "Reforçar atividade em segundo plano"],
+  "后台任务使用 1 像素透明悬浮窗": ["Use a transparent 1 px overlay for background tasks", "バックグラウンド処理中に透明な 1 ピクセルのオーバーレイを使用", "Usar una capa transparente de 1 px para tareas en segundo plano", "Utiliser une superposition transparente de 1 px en arrière-plan", "Für Hintergrundaufgaben eine transparente 1-Pixel-Einblendung nutzen", "Прозрачное окно в 1 пиксель для фоновых задач", "Usar uma sobreposição transparente de 1 px nas tarefas em segundo plano"],
+  "悬浮窗权限": ["Display over other apps", "他のアプリの上に表示", "Mostrar sobre otras apps", "Superposition sur les autres applis", "Über anderen Apps einblenden", "Поверх других приложений", "Sobrepor a outros apps"],
+  "已授权": ["Allowed", "許可済み", "Permitido", "Autorisé", "Erlaubt", "Разрешено", "Permitido"],
+  "等待批准": ["Waiting for approval", "承認待ち", "Esperando aprobación", "En attente d’approbation", "Wartet auf Freigabe", "Ожидание одобрения", "Aguardando aprovação"],
+  "{0} 个子智能体工作中": ["Active subagents: {0}", "サブエージェント {0} 件が作業中", "Subagentes activos: {0}", "Sous-agents actifs : {0}", "Aktive Subagenten: {0}", "Активных субагентов: {0}", "Subagentes ativos: {0}"],
+  "请求批准": ["Approval request", "承認リクエスト", "Solicitud de aprobación", "Demande d’approbation", "Freigabeanfrage", "Запрос разрешения", "Pedido de aprovação"],
   "提交给助手": ["Submit to assistant", "アシスタントに送信", "Enviar al asistente", "Envoyer à l’assistant", "An Assistenten senden", "Отправить помощнику", "Enviar ao assistente"],
   "已提交": ["Submitted", "送信済み", "Enviado", "Envoyé", "Übermittelt", "Отправлено", "Enviado"],
   "请填写表单": ["Fill out the form", "フォームを入力してください", "Completa el formulario", "Remplissez le formulaire", "Bitte Formular ausfüllen", "Заполните форму", "Preencha o formulário"],

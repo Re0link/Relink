@@ -667,7 +667,7 @@ void showDshAssistantProcess(
   DshChatNodes nodes,
   List<DshFlowEntry> entries, {
   DshTurnProcess? process,
-  Widget Function(String)? response,
+  Widget Function(DshChatRow, String)? response,
 }) {
   showDshProcessSheet(
     context,

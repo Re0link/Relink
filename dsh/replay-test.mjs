@@ -6,7 +6,8 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openChatMirror, RemoteStreamCarrierError } from './chat-mirror.mjs'
-import { MessageReactions, portraitGuide, scanPortraitText } from './portrait-reactions.mjs'
+import { approvalCommand, trackDelegation } from './chat-host.mjs'
+import { MessageReactions, PortraitReactions, portraitGuide, scanPortraitText } from './portrait-reactions.mjs'
 import { ChatMarkdown } from './chat-markdown.mjs'
 import { initializeLocalProfile, updateProfilePatch } from './profile-patch.mjs'
 import { deliverFlutterFrame, waitForFlutterFrame, turnProcessAlwaysOpen } from './lib/dsh-headless.mjs'
@@ -779,6 +780,49 @@ async function pulse(signal = AbortSignal.timeout(150)) {
   assert.equal(deliverFlutterFrame(frame, frameTime), false)
   return true
 }
+async function checkControls(mirror, cursor) {
+  // No open turn remains. Only the owning session should wake, even if
+  // two workers finish out of order or a lifecycle event is repeated.
+  const events = new Context()
+  let wakes = 0
+  const delegated = trackDelegation(events, id => {
+    if (id !== sessionId) return
+    wakes++
+    mirror.controlChanged('delegation')
+  })
+  const first = { parentSessionId: sessionId, runId: 'one' }
+  const other = { parentSessionId: 'elsewhere', runId: 'one' }
+  events.emit('subagent/start', other)
+  events.emit('subagent/start', first)
+  events.emit('subagent/start', first)
+  events.emit('subagent/start', { ...first, runId: 'two' })
+  assert.equal(delegated.count(sessionId), 2)
+  const change = await mirror.read(cursor, undefined, false)
+  assert.equal(change.delegationChanged, true)
+  assert.equal(change.reviewChanged, undefined)
+  mirror.controlChanged('review')
+  const decision = await mirror.read(change.cursor, undefined, false)
+  assert.equal(decision.reviewChanged, true)
+  assert.equal(decision.delegationChanged, undefined)
+  events.emit('subagent/end', { ...first, runId: 'two', stopReason: 'interrupted' })
+  events.emit('subagent/end', first)
+  events.emit('subagent/end', first)
+  assert.equal(wakes, 4)
+  assert.equal(delegated.count(sessionId), 0)
+  assert.equal(delegated.count('elsewhere'), 1)
+  delegated.dispose()
+  events.emit('subagent/start', first)
+  assert.equal(wakes, 4)
+  const calls = new Map(['one', 'two', 'invalid'].map(callId => [callId, {
+    kind: 'tool-call', data: { root: { phase: 'start', callId,
+      argsRaw: callId === 'invalid' ? '{' : JSON.stringify({ command: 'echo ' + callId, extra: 'private' }) } }
+  }]))
+  const snapshot = { order: [...calls.keys()], nodes: calls }
+  assert.equal(approvalCommand(snapshot, 'one'), 'echo one')
+  assert.equal(approvalCommand(snapshot, 'invalid'), undefined)
+  assert.equal(approvalCommand(snapshot, 'unknown'), undefined)
+}
+
 async function sample(stage) {
   const result = await mirror.read(cursor)
   cursor = result.cursor
@@ -834,6 +878,7 @@ try {
   const recovered = await mirror.read(null)
   assert.equal(recovered.snapshot.nodes.find(row => row.node.key === assistantKey).node.data.blocks[0].text, '第一段，继续。')
   assert.ok(recovered.snapshot.flow.some(entry => entry.key === assistantKey && entry.groupPart === 'response'))
+  await checkControls(mirror, recovered.cursor)
   stop()
   if (process.argv[2]) {
     const { epoch } = actions[0].carrier.cursor
@@ -861,6 +906,25 @@ for (let i = 1; i < cue.length; i++) {
 }
 assert.equal(scanPortraitText('[链接](url) [[普通文本]]', true).text, '[链接](url) [[普通文本]]')
 const replyCue = '[[反应:🧑🏽‍🎨]]'
+{
+  // The closing marker and both paragraph separators can arrive in the
+  // same chunk. Preserve the source text for clients outside the sheet.
+  const projection = new PortraitReactions()
+  let raw = '', previous
+  for (const delta of ['[[', '反应', ':', '🎨', ']]\n\n', '正在', '整理。']) {
+    raw += delta
+    const source = { kind: 'assistant-step', data: { status: 'running', blocks: [{ kind: 'text', text: raw }] } }
+    const step = projection.project(source, previous)
+    if (raw.includes(']]')) assert.equal(step.badge, '🎨')
+    previous = step.node
+  }
+  const replay = projection.project({ kind: 'assistant-step', data: {
+    status: 'settled', blocks: [{ kind: 'text', text: raw }]
+  } })
+  assert.equal(replay.badge, '🎨')
+  assert.equal(replay.node.data.blocks[0].text, '\n\n正在整理。')
+  assert.deepEqual(previous.data.blocks, replay.node.data.blocks)
+}
 for (const icon of ['🎄','❤️','🫶🏻','🧑🏽‍🎨','🇨🇳','1️⃣']) {
   const token = '[[反应:' + icon + ']]'
   for (let i = 1; i < token.length; i++) {

@@ -10,7 +10,7 @@ class _ProcessSections extends StatelessWidget {
   final DshChatNodes nodes;
   final List<DshFlowEntry> entries;
   final DshTurnProcess? process;
-  final Widget Function(String)? response;
+  final Widget Function(DshChatRow, String)? response;
 
   @override
   Widget build(BuildContext context) {
@@ -30,21 +30,32 @@ class _ProcessSections extends StatelessWidget {
         parts.add(
           SliverToBoxAdapter(
             key: key,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child:
-                  response?.call(e.key) ??
-                  ValueListenableBuilder(
-                    valueListenable: nodes.timelineRow(e.key),
-                    builder: (_, row, _) => Text(
-                      row?.text ?? '',
-                      style: TextStyle(
-                        color: context._processForeground,
-                        fontSize: 15,
-                        height: 1.6,
-                      ),
-                    ),
-                  ),
+            child: RepaintBoundary(
+              child: ValueListenableBuilder(
+                valueListenable: nodes.timelineRow(e.key),
+                builder: (context, row, _) {
+                  if (row == null || !row.visible)
+                    return const SizedBox.shrink();
+                  // A step may start with separators after reasoning. Keep the
+                  // original message and interior paragraphs intact. Only this
+                  // row's listener handles text updates, never the entire flow.
+                  final text = row.text.trim();
+                  if (text.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child:
+                        response?.call(row, text) ??
+                        Text(
+                          text,
+                          style: TextStyle(
+                            color: context._processForeground,
+                            fontSize: 15,
+                            height: 1.6,
+                          ),
+                        ),
+                  );
+                },
+              ),
             ),
           ),
         );
@@ -131,11 +142,15 @@ class _ProcessSectionState extends State<_ProcessSection> {
   Widget build(BuildContext context) => SliverMainAxisGroup(
     slivers: [
       SliverToBoxAdapter(
-        child: DshInlineProcessGroup(
-          group: widget.group,
-          sheetExpanded: _open,
-          process: widget.process,
-          onTap: () => setState(() => _open = !_open),
+        // A stage text change can lay out the viewport again without
+        // changing this header. Reuse its paint until its own state changes.
+        child: RepaintBoundary(
+          child: DshInlineProcessGroup(
+            group: widget.group,
+            sheetExpanded: _open,
+            process: widget.process,
+            onTap: () => setState(() => _open = !_open),
+          ),
         ),
       ),
       // A live summary may change on every tool delta. Materialize members only

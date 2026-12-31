@@ -5,12 +5,25 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 internal object DshDiagnostics {
     private var journal: DshJournal? = null
     private val sequence = AtomicInteger()
     private val session = System.currentTimeMillis().toString(36)
+    private val taskWriter = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue())
+
+    // Service transitions only. Never put a role, message or exception text in this log.
+    fun task(context: Context, event: String, error: Exception? = null) {
+        val app = context.applicationContext
+        val detail = error?.let { " error=${it.javaClass.simpleName}" }.orEmpty()
+        taskWriter.execute {
+            runCatching { log(app).record("session=$session task=$event$detail", error != null) }
+        }
+    }
 
     @Synchronized private fun log(context: Context): DshJournal =
         journal ?: DshJournal(File(context.noBackupFilesDir, "diagnostics")).also { journal = it }
@@ -40,6 +53,12 @@ internal object DshDiagnostics {
         appendLine("app=${pkg.versionName} build=$version session=$session phase=$phase")
         appendLine("device=${Build.MANUFACTURER} ${Build.MODEL} android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT}")
         appendLine("abis=${Build.SUPPORTED_ABIS.joinToString()} process64=${android.os.Process.is64Bit()}")
+        runCatching {
+            val status = AndroidSettings.status(context, "permissions")
+            appendLine("backgroundAllowed=${status["background"]} batteryExempt=${status["battery"]}")
+            val overlay = TaskOverlay.status(context)
+            appendLine("enhancedKeepAlive=${overlay["enabled"]} overlayAllowed=${overlay["overlay"]}")
+        }
         val root = context.noBackupFilesDir
         appendLine("freeMiB=${root.usableSpace / 1048576} totalMiB=${root.totalSpace / 1048576} alive=${LocalDshHost.isAlive()}")
         runCatching {

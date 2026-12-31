@@ -3779,6 +3779,8 @@ void main() {
         final atStart = outcome == 'short' || outcome == 'shortLong';
         final stageText = outcome == 'long' || outcome == 'shortLong'
             ? '正在整理文件\n' * 38 + '先看看工作区'
+            : outcome == 'completed'
+            ? '\n\n先看看工作区'
             : '先看看工作区';
         final chat = DshChat(_UnusedRemote(), 'session');
         final state = _ConnectingChatState('开始写作');
@@ -4295,10 +4297,12 @@ void main() {
           await tester.pumpAndSettle();
           expect(sheet, findsOneWidget);
           await expandSteps();
-          expect(
-            find.descendant(of: sheet, matching: progress),
-            findsOneWidget,
+          final readable = find.descendant(
+            of: sheet,
+            matching: find.text('先看看工作区', findRichText: true),
           );
+          expect(readable, findsOneWidget);
+          expect(find.descendant(of: sheet, matching: progress), findsNothing);
           expect(readStep, findsOneWidget);
           Finder glyph(ProcessGlyph wanted) => find.descendant(
             of: sheet,
@@ -4311,7 +4315,6 @@ void main() {
           );
           expect(glyph(ProcessGlyph.file), findsOneWidget);
           expect(glyph(ProcessGlyph.write), findsNothing);
-          final readable = find.descendant(of: sheet, matching: progress);
           expect(
             tester.getTopLeft(readable).dy,
             lessThan(tester.getTopLeft(groupLabel).dy),

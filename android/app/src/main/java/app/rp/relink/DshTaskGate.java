@@ -10,8 +10,7 @@ final class DshTaskGate<T> {
     private Object service;
     private boolean starting;
 
-    // Keep the work handoff while the app is visible. Only background work
-    // needs a service. A new background interval invalidates old async replies.
+    // Only the overlay and completed replies depend on visibility.
     private Object visibleOwner;
     private Object background = new Object();
 
@@ -29,7 +28,6 @@ final class DshTaskGate<T> {
     Object background() { return background; }
 
     T role() {
-        if (background == null) return null;
         return runningRole != null ? runningRole : preparingRole;
     }
 

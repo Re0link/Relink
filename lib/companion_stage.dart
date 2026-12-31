@@ -730,6 +730,7 @@ class _LivingPortrait extends StatelessWidget {
         Duration(milliseconds: context.reducedMotion ? 0 : ms);
     final name = _PortraitCaption(
       key: ValueKey((conversationId, role.name)),
+      nodes: profile || standalone || call != null ? null : nodes,
       generating: call == null && !profile && generating,
       status: profile || call != null ? null : status,
       connection: profile || call != null ? null : connection,
@@ -976,6 +977,7 @@ const _portraitThinking = (label: '正在思考', glyph: ProcessGlyph.thought);
 class _PortraitCaption extends StatefulWidget {
   const _PortraitCaption({
     super.key,
+    required this.nodes,
     required this.generating,
     required this.status,
     required this.connection,
@@ -983,6 +985,7 @@ class _PortraitCaption extends StatefulWidget {
   });
   final bool generating;
   final ProcessActivity? status;
+  final DshChatNodes? nodes;
   final Widget Function(Widget?) builder;
   final ValueListenable<String?>? connection;
 
@@ -1027,6 +1030,55 @@ class _PortraitCaptionState extends State<_PortraitCaption> {
 
   _Sweep? _sweep;
 
+  Widget _activity(BuildContext context, IconData icon, String label) {
+    final c = CompanionColors(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 4,
+      children: [
+        Icon(icon, size: 14, color: c.muted),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: c.muted, fontSize: 12, height: 1.25),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _connected() {
+    final nodes = widget.nodes;
+    if (nodes == null) return widget.builder(_sweep);
+    // A review must appear and clear immediately, outside the tool-title
+    // throttle. Background workers only affect an otherwise idle caption.
+    return ValueListenableBuilder(
+      valueListenable: nodes.review,
+      builder: (context, request, _) {
+        if (request?['kind'] == 'approval') {
+          return widget.builder(
+            _activity(context, Icons.shield_outlined, uiLabel(context, '等待批准')),
+          );
+        }
+        if (_sweep != null) return widget.builder(_sweep);
+        return ValueListenableBuilder(
+          valueListenable: nodes.runningSubagents,
+          builder: (context, count, _) => widget.builder(
+            count > 0
+                ? _activity(
+                    context,
+                    Icons.group_outlined,
+                    uiLabel(context, '{0} 个子智能体工作中', [count]),
+                  )
+                : null,
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = _title.value;
@@ -1036,13 +1088,13 @@ class _PortraitCaptionState extends State<_PortraitCaption> {
     // Connection changes affect only the second line. Leave the transcript,
     // portrait player and throttled process title on their existing lifetimes.
     final connection = widget.connection;
-    if (connection == null) return widget.builder(_sweep);
+    if (connection == null) return _connected();
     return ValueListenableBuilder(
       valueListenable: connection,
-      builder: (context, value, _) => widget.builder(
-        value == null
-            ? _sweep
-            : Text(
+      builder: (context, value, _) => value == null
+          ? _connected()
+          : widget.builder(
+              Text(
                 uiLabel(
                   context,
                   value == DshChat.reconnecting ? '正在重新连接' : '连接失败',
@@ -1054,7 +1106,7 @@ class _PortraitCaptionState extends State<_PortraitCaption> {
                   fontSize: 12.5,
                 ),
               ),
-      ),
+            ),
     );
   }
 }

@@ -96,6 +96,9 @@ export const { ctx, shutdown } = await runProfile({
 ctx.effect(() => trackAndroidWork(ctx, (busy, role) => {
   process.stdout.write('RELINK_DSH_WORK ' + (busy ? JSON.stringify(role ?? {}) : '0') + '\n')
 }, reply => process.stdout.write('RELINK_DSH_REPLY ' + JSON.stringify(reply) + '\n')), 'Android foreground work')
+ctx.on('relink/approval-alerts', state => {
+  process.stdout.write('RELINK_DSH_APPROVALS ' + JSON.stringify(state.items) + '\n')
+})
 process.stdout.write('RELINK_DSH_STAGE webserver\n')
 const invitations = []
 ctx.emit('webserver/entry-url', new URL('/connect', ctx.webServer.getOrigin()).href, invitations)

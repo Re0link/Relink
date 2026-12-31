@@ -14,6 +14,7 @@ import 'rich_message_widgets.dart' show openInteractiveTemplatePreview;
 import 'dsh_chat.dart';
 import 'dsh_remote.dart';
 import 'phone_choice_card.dart';
+import 'controls.dart';
 
 class CreatorReview extends StatelessWidget {
   const CreatorReview({
@@ -52,6 +53,15 @@ class CreatorReview extends StatelessWidget {
                   availableHeight: availableHeight,
                   onStop: chat?.stop,
                 )
+              else if (request['kind'] == 'approval')
+                Flexible(
+                  child: _ApprovalCard(
+                    key: ValueKey((active, request['id'])),
+                    session: active,
+                    request: request,
+                    availableHeight: availableHeight,
+                  ),
+                )
               else
                 _Decision(
                   key: ValueKey((active, request['id'])),
@@ -69,6 +79,172 @@ class CreatorReview extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _ApprovalCard extends StatefulWidget {
+  const _ApprovalCard({
+    super.key,
+    required this.session,
+    required this.request,
+    this.availableHeight,
+  });
+  final DshChat session;
+  final DshJson request;
+  final double? availableHeight;
+
+  @override
+  State<_ApprovalCard> createState() => _ApprovalCardState();
+}
+
+class _ApprovalCardState extends State<_ApprovalCard> {
+  bool _busy = false;
+
+  Future<void> _answer(bool allow) async {
+    final session = widget.session;
+    final request = widget.request;
+    if (!mounted || _busy || session.review.value != request) return;
+    setState(() => _busy = true);
+    try {
+      await session.remote.answerReview(
+        session.sessionId,
+        request['id'] as String,
+        allow,
+      );
+      // The next host packet removes or replaces this card. Keep both
+      // actions locked between acknowledgement and that packet.
+    } catch (_) {
+      if (mounted && session.review.value == request) {
+        setState(() => _busy = false);
+        showChatError(context, '未能提交决定，请检查连接');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final request = widget.request;
+    final tool = request['tool'] as String;
+    final reason = (request['reason'] as String?)?.trim() ?? '';
+    final command = request['command'] as String?;
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.shield_outlined, color: accent, size: 19),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                uiLabel(context, '请求批准'),
+                style: TextStyle(
+                  color: context.foreground,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          reason.isEmpty ? uiLabel(context, '允许这次操作？') : reason,
+          style: TextStyle(
+            color: context.foreground,
+            height: 1.4,
+            fontSize: 14,
+          ),
+        ),
+        if (tool == 'plugin_manager')
+          Text(
+            uiLabel(context, '插件变更影响当前主机的所有会话，安装的代码可在工作区外运行。'),
+            style: TextStyle(
+              color: context.secondaryText,
+              fontSize: 13,
+              height: 1.4,
+            ),
+          ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: context.assistantBubble,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: SelectableText(
+            command == null || command.trim().isEmpty ? tool : command,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 13,
+              height: 1.4,
+              color: context.foreground,
+            ),
+          ),
+        ),
+      ],
+    );
+    Widget button(bool allow) => Expanded(
+      child: FilledButton(
+        onPressed: _busy ? null : () => _answer(allow),
+        style: FilledButton.styleFrom(
+          backgroundColor: allow ? accent : context.assistantBubble,
+          foregroundColor: allow ? Colors.white : context.foreground,
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: const StadiumBorder(),
+        ),
+        child: Text(
+          uiLabel(context, allow ? '允许一次' : '拒绝'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 520),
+      margin: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.panel,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: context.dark ? const Color(0xff454545) : context.outline,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0e091120),
+            blurRadius: 16,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          // Only the viewport depends on the IME. Keep the selectable
+          // command and both actions mounted as it moves.
+          Flexible(
+            child: Builder(
+              builder: (context) {
+                final height =
+                    widget.availableHeight ??
+                    MediaQuery.sizeOf(context).height -
+                        MediaQuery.viewInsetsOf(context).bottom;
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (height - 236).clamp(58.0, 214.0),
+                  ),
+                  child: SingleChildScrollView(primary: false, child: details),
+                );
+              },
+            ),
+          ),
+          Row(spacing: 10, children: [button(false), button(true)]),
+        ],
+      ),
     );
   }
 }
@@ -323,10 +499,9 @@ class _DecisionState extends State<_Decision> {
     final session = widget.session;
     final request = widget.request;
     try {
-      final creator = request['kind'] == 'creator';
       final tool = request['tool'] as String;
       final preview = tool == 'card.preview';
-      if (creator && tool == 'portrait.apply') {
+      if (tool == 'portrait.apply') {
         try {
           _portrait = await widget.chat!.preparePortrait(session, request);
         } catch (error) {
@@ -357,9 +532,7 @@ class _DecisionState extends State<_Decision> {
               widget.chat!,
               (request['draft'] as DshJson)['changes'] as DshJson,
             )
-          : creator
-          ? SelectableText(_summary(request))
-          : null;
+          : SelectableText(_summary(request));
       final template = richHtmlSupported && (preview || tool == 'card.save')
           ? RichTemplate.read({
               'id': 'preview',
@@ -371,14 +544,6 @@ class _DecisionState extends State<_Decision> {
         context: context,
         builder: (dialog) => RelinkDialog(
           title: _titles[tool] ?? '允许这次操作？',
-          detail: details != null
-              ? null
-              : [
-                  if (request['tool'] == 'plugin_manager')
-                    '插件变更影响当前主机的所有会话，安装的代码可在工作区外运行。',
-                  request['tool'] as String,
-                  if (request['reason'] case final String reason) reason,
-                ].join('\n\n'),
           content: details,
           actions: [
             if (template != null && template.style != null)
@@ -393,18 +558,14 @@ class _DecisionState extends State<_Decision> {
             RelinkDialogAction('拒绝', () => Navigator.pop(dialog, false)),
             if (!preview)
               RelinkDialogAction(
-                tool == 'mcp.add'
-                    ? '打开连接器'
-                    : creator
-                    ? '确认保存'
-                    : '允许一次',
+                tool == 'mcp.add' ? '打开连接器' : '确认保存',
                 () => Navigator.pop(dialog, true),
               ),
           ],
         ),
       );
       if (allow == null || !mounted || session.review.value != request) return;
-      if (creator && allow) return await _commit(session, request);
+      if (allow) return await _commit(session, request);
       await session.remote.answerReview(
         session.sessionId,
         request['id'] as String,

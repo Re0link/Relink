@@ -573,19 +573,23 @@ class _DshAssistantTurnState extends State<_DshAssistantTurn> {
                 showDshTurnProcess(context, process);
                 return;
               }
+              final role = widget.role;
+              final display = widget.display.copyWith(
+                fontSize: 13.8,
+                lineHeight: 1.66,
+                bubbles: false,
+              );
               showDshAssistantProcess(
                 context,
                 nodes,
                 details,
                 process: process,
-                response: (key) => _AssistantResponse(
-                  source: nodes.timelineRow(key),
-                  display: widget.display.copyWith(
-                    fontSize: 13.8,
-                    lineHeight: 1.66,
-                    bubbles: false,
-                  ),
-                  role: widget.role,
+                response: (row, text) => _DshRow(
+                  row,
+                  embedded: true,
+                  stageText: text,
+                  display: display,
+                  role: role,
                 ),
               );
             },

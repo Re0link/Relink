@@ -105,6 +105,8 @@ class _StreamingHost extends _Host {
     };
     return {
       'cursor': {'epoch': 'creator', 'version': v},
+      if (v == 1 || v == 301) 'runningSubagents': 2,
+      if (v == 602) 'runningSubagents': 0,
       if (v == 1 || v == 301)
         'review': {
           'id': 'review-1',
@@ -209,6 +211,10 @@ void main() {
       addTearDown(session.dispose);
       int reviews = 0, history = 0, order = 0, answer = 0;
       session.review.addListener(() => reviews++);
+      final workers = <int>[];
+      session.nodes.runningSubagents.addListener(
+        () => workers.add(session.nodes.runningSubagents.value),
+      );
       session.nodes.order.addListener(() => order++);
       session.nodes.row('history-63').addListener(() => history++);
       session.nodes.row('answer').addListener(() => answer++);
@@ -216,6 +222,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(session.status.value, isNull);
       expect(host.version, 602);
+      expect(workers, [2, 0]);
       expect([reviews, history, order, answer], [2, 1, 1, 601]);
       expect(host.claims, 0);
       expect(host.decisions, isEmpty);
@@ -580,19 +587,23 @@ void main() {
         'reason': 'install_bundle demo',
       };
       await tester.pump();
-      await tester.tap(find.text('查看权限请求'));
-      await tester.pumpAndSettle();
+      expect(find.text('请求批准'), findsOneWidget);
+      expect(find.textContaining('插件变更影响'), findsOneWidget);
       expect(find.textContaining('install_bundle demo'), findsOneWidget);
     }
 
     await open('expired');
+    final old = tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, '允许一次'))
+        .onPressed!;
     chat.review.value = null;
+    old();
     await tester.pump();
-    await tester.tap(find.text('允许一次'));
-    await tester.pumpAndSettle();
+    expect(find.text('允许一次'), findsNothing);
     expect(host.decisions, isEmpty);
     await open('first');
     await tester.tap(find.text('拒绝'));
+    await tester.tap(find.text('允许一次'));
     await tester.pumpAndSettle();
     await open('second');
     await tester.tap(find.text('允许一次'));
@@ -602,4 +613,60 @@ void main() {
       ('session', 'second', true),
     ]);
   });
+
+  testWidgets(
+    'inline approval preserves the focused draft and scrolls long commands',
+    (tester) async {
+      final session = DshChat(_Host(), 'narrow');
+      final draft = TextEditingController(text: '保留草稿')
+        ..selection = const TextSelection.collapsed(offset: 2);
+      final focus = FocusNode();
+      addTearDown(session.dispose);
+      addTearDown(draft.dispose);
+      addTearDown(focus.dispose);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 580);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: CreatorReview(
+              session: session,
+              composer: TextField(controller: draft, focusNode: focus),
+            ),
+          ),
+        ),
+      );
+      focus.requestFocus();
+      await tester.pumpAndSettle();
+      final editor = tester.state(find.byType(EditableText));
+      final saved = draft.value;
+      final command = 'echo ${'abc ' * 400}';
+      session.review.value = {
+        'id': 'one',
+        'kind': 'approval',
+        'tool': 'shell_command',
+        'reason': '运行命令',
+        'command': command,
+      };
+      tester.view.viewInsets = const FakeViewPadding(bottom: 282);
+      await tester.pumpAndSettle();
+      expect(find.text(command), findsOneWidget);
+      expect(find.text('允许一次').hitTestable(), findsOneWidget);
+      expect(find.text('拒绝').hitTestable(), findsOneWidget);
+      expect(focus.hasFocus, isTrue);
+      await tester.drag(
+        find.byType(SingleChildScrollView).first,
+        const Offset(0, -130),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('允许一次').hitTestable(), findsOneWidget);
+      session.review.value = null;
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(EditableText)), same(editor));
+      expect(draft.value, saved);
+      expect(focus.hasFocus, isTrue);
+    },
+  );
 }

@@ -1062,6 +1062,17 @@ class DshRemote {
     });
   }
 
+  Future<Map<String, Object?>> approvalAlerts(
+    String owner,
+    String? version,
+    Future<void> cancelled,
+  ) => _call(
+    'relinkChat/approvals',
+    {'owner': owner, if (version != null) 'version': version},
+    timeout: const Duration(seconds: 35),
+    cancelled: cancelled,
+  );
+
   Future<void> answerReview(String sessionId, String id, bool allow) async {
     await _call('relinkChat/review', {
       'sessionId': sessionId,

@@ -11,6 +11,7 @@
     "index.js",
     "android-cua.mjs",
     "android-work.mjs",
+    "approval-alerts.mjs",
     "android-local-host.mjs",
     "android-credentials.mjs",
     "phone-control.mjs",

@@ -3,4 +3,12 @@
     <string name="app_name">Relink</string>
     <string name="dsh_reply_channel">角色回复</string>
     <string name="dsh_task_active">正在回复…</string>
+    <string name="approval_channel">请求批准</string>
+    <string name="approval_title">%1$s · 等待批准</string>
+    <string name="approval_terminal">请求运行终端命令</string>
+    <string name="approval_tool">请求使用工具</string>
+    <string name="approval_view">查看请求</string>
+    <string name="approval_reject">拒绝</string>
+    <string name="approval_local">本机</string>
+    <string name="approval_cloud">云主机</string>
 </resources>

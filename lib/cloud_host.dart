@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart'
+    show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'chat_state.dart';
 import 'cloud_models.dart';
@@ -219,12 +221,28 @@ class CloudLink {
   DshRemote? _source;
   StreamSubscription<void>? _changes;
   Timer? _batch;
+  AppLifecycleListener? _lifecycle;
+  CloudApprovalWatch? _approvals;
   Future<void> start() async {
     parent.dshStatus.addListener(_bind);
     parent.voiceOutput.settings.addListener(_schedule);
     _bind();
     _batch?.cancel();
     await _sync();
+    if (closed || kIsWeb || defaultTargetPlatform != TargetPlatform.android)
+      return;
+    final watch = _approvals = CloudApprovalWatch(
+      chat.dshConnection!,
+      owner,
+      (items) => workspaceChannel.invokeMethod<void>('cloudApprovals', {
+        'source': chat.cloudOrigin,
+        'items': items,
+      }),
+    );
+    _lifecycle = AppLifecycleListener(onHide: watch.start, onShow: watch.stop);
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused)
+      watch.start();
   }
 
   void _bind() {
@@ -303,6 +321,8 @@ class CloudLink {
   void close() {
     if (closed) return;
     closed = true;
+    _lifecycle?.dispose();
+    _approvals?.stop();
     parent.dshStatus.removeListener(_bind);
     parent.voiceOutput.settings.removeListener(_schedule);
     _batch?.cancel();
@@ -310,5 +330,66 @@ class CloudLink {
     tunnel.close();
     status.value = '已断开';
     if (_pages == 0) _dispose();
+  }
+}
+
+// One background long poll per link. Neither chat deltas nor an unchanged
+// heartbeat should cross the Android channel or reload an avatar.
+class CloudApprovalWatch {
+  CloudApprovalWatch(this.remote, this.owner, this.publish);
+  final DshRemote remote;
+  final String owner;
+  final Future<void> Function(List items) publish;
+  Completer<void>? _read;
+  Timer? _retry;
+  bool _sent = false;
+
+  void start() {
+    if (_read == null && _retry == null) unawaited(_listen());
+  }
+
+  Future<void> _listen() async {
+    String? version;
+    while (true) {
+      final cancel = _read = Completer<void>();
+      try {
+        final state = await remote.approvalAlerts(
+          owner,
+          version,
+          cancel.future,
+        );
+        if (cancel.isCompleted) return;
+        final items = state['items'];
+        final next = state['version'];
+        if (next is! String || items is! List) {
+          _read = null;
+          return;
+        }
+        if (next == version) continue;
+        version = next;
+        if (items.isNotEmpty || _sent) {
+          _sent = items.isNotEmpty;
+          await publish(items);
+          if (cancel.isCompleted) return;
+        }
+      } catch (_) {
+        if (cancel.isCompleted) return;
+        _read = null;
+        _retry = Timer(const Duration(seconds: 10), () {
+          _retry = null;
+          start();
+        });
+        return;
+      }
+    }
+  }
+
+  void stop() {
+    _retry?.cancel();
+    _retry = null;
+    _read?.complete();
+    _read = null;
+    if (_sent) publish(const []).ignore();
+    _sent = false;
   }
 }

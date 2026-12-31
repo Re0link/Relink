@@ -217,6 +217,8 @@ class ReplyOutput extends ChangeNotifier implements ValueListenable<bool> {
 }
 
 class DshChatNodes {
+  final review = ValueNotifier<DshJson?>(null);
+  final runningSubagents = ValueNotifier(0);
   Future<List<String>?> Function(List<String>, String)? translate;
   Object? Function()? translationKey;
   // Ephemeral cues are only delivered to the visible portrait. A history
@@ -468,6 +470,11 @@ class DshChatNodes {
       plan.update(goalPatch, tasksPatch);
       if (measurement != null)
         contextMeter.value = _readMeter(measurement['contextMeter']);
+    }
+    if (shipment['runningSubagents'] case final int count) {
+      runningSubagents.value = count;
+    } else if (snapshot != null) {
+      runningSubagents.value = 0;
     }
     _updateTimeAnchors();
     for (final process in _processChanges) {
@@ -918,6 +925,8 @@ class DshChatNodes {
       }
     }
     replyOutput.dispose();
+    review.dispose();
+    runningSubagents.dispose();
     liveProcess.dispose();
     organizing.dispose();
     for (final process in _processes.values) {
@@ -1040,7 +1049,7 @@ class DshChat {
   final DshChatNodes nodes;
   final status = ValueNotifier<String?>(null);
   final messageActions = ValueNotifier(false);
-  final review = ValueNotifier<DshJson?>(null);
+  ValueNotifier<DshJson?> get review => nodes.review;
   Future<DshJson> Function(DshChat, DshJson)? readCreator;
   final _inputIdentities = <String, ({String row, String turn})>{};
   String? replacedInput;
@@ -1337,7 +1346,6 @@ class DshChat {
     status.dispose();
     olderRequest.dispose();
     messageActions.dispose();
-    review.dispose();
     nodes.dispose();
   }
 }

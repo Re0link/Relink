@@ -52,11 +52,13 @@ internal object AndroidSettings {
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
     fun status(context: Context, page: String?): Map<String, Boolean?> {
+        if (page == "keepAlive") return TaskOverlay.status(context)
         if (page == "notifications") {
             val enabled = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
             return mapOf(
                 "notifications" to enabled,
-                "reply" to (enabled && ensureChannel(context).importance != NotificationManager.IMPORTANCE_NONE)
+                "reply" to (enabled && ensureChannel(context).importance != NotificationManager.IMPORTANCE_NONE),
+                "approvals" to (enabled && ApprovalNotifications.ensureChannel(context).importance != NotificationManager.IMPORTANCE_NONE)
             )
         }
         return mapOf(
@@ -73,6 +75,8 @@ internal object AndroidSettings {
             .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         fun launch(intent: Intent) = runCatching { startActivity(intent) }.isSuccess
         when (key) {
+            "overlay" -> launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri)) ||
+                launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) || launch(details)
             "battery" -> {
                 if (batteryExempt(activity)) return launch(details)
                 launch(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, appUri)) || launch(details)
@@ -80,7 +84,7 @@ internal object AndroidSettings {
             "storage" -> launch(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
             "device" -> launch(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
             "background" -> launch(details)
-            "notifications", "reply" -> {
+            "notifications", "reply", "approvals" -> {
                 val enabled = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
                 if (!enabled && Build.VERSION.SDK_INT >= 33) {
                     val prefs = getSharedPreferences("rp_preview", Context.MODE_PRIVATE)
@@ -91,7 +95,7 @@ internal object AndroidSettings {
                     }
                 }
                 if (enabled && key != "notifications") {
-                    val channel = ensureChannel(activity)
+                    val channel = if (key == "approvals") ApprovalNotifications.ensureChannel(activity) else ensureChannel(activity)
                     if (launch(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                         .putExtra(Settings.EXTRA_CHANNEL_ID, channel.id))) return true

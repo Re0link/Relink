@@ -208,6 +208,11 @@ internal object LocalDshHost {
                             main.post {
                                 if (host?.process === process) DshTaskService.running(context, process, role)
                             }
+                        } else if (line.startsWith("RELINK_DSH_APPROVALS ")) {
+                            val items = runCatching { org.json.JSONArray(line.substringAfter(' ')) }.getOrNull()
+                            if (items != null) main.post {
+                                if (host?.process === process) ApprovalNotifications.local(context, process, items)
+                            }
                         } else if (line.startsWith("RELINK_DSH_REPLY ")) {
                             main.post {
                                 if (host?.process === process) {
@@ -246,6 +251,7 @@ internal object LocalDshHost {
                 if (phoneOwner?.first === process) phoneOwner = null
                 main.post {
                     DshTaskService.running(context, process, null)
+                    ApprovalNotifications.local(context, process, null)
                     if (host?.process === process) {
                         phoneEnabled?.invoke(false)
                         if (ready && !owner.stopping) onExit?.invoke()

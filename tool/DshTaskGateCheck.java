@@ -53,38 +53,45 @@ public final class DshTaskGateCheck {
         check(!gate.stopIfIdle(replacement));
         check(gate.stopIfIdle(service));
         check(gate.visible(page, true) == NONE);
-        check(gate.preparing(page, "a") == NONE);
-        for (int i = 0; i < 10000; i++) {
-            check(gate.running(host, "a") == NONE);
-            check(gate.role() == null && gate.background() == null);
-        }
-        check(gate.preparing(page, null) == NONE);
-        check(gate.visible(next, true) == NONE);
-        check(gate.visible(page, false) == NONE); // stale Activity
-        check(gate.visible(next, false) == START);
-        var interval = gate.background();
-        check(interval != null && "a".equals(gate.role()));
-        check(gate.visible(next, true) == NONE);
-        check(!gate.promoted(service)); // returned before onStartCommand
-        check(gate.visible(next, false) == START);
-        check(gate.background() != interval);
-        check(gate.promoted(service));
-        check(gate.visible(next, true) == STOP);
-        check(gate.visible(next, false) == NONE);
-        check(!gate.stopIfIdle(service));
-        check(gate.visible(next, true) == STOP);
-        check(gate.stopIfIdle(service));
-        check(gate.running(host, null) == NONE);
-        check(gate.visible(next, false) == NONE);
-        check(gate.visible(page, true) == NONE);
-        check(gate.preparing(page, "a") == NONE);
-        check(gate.visible(page, false) == START);
-        check(gate.promoted(service));
+        check(gate.preparing(page, "a") == START);
+        check(gate.background() == null);
         check(gate.running(host, "a") == NONE);
         check(gate.preparing(page, null) == NONE);
+        check(gate.promoted(service));
+        for (int i = 0; i < 10000; i++) {
+            check(gate.running(host, "a") == NONE);
+            check("a".equals(gate.role()) && gate.background() == null);
+        }
+        check(gate.visible(next, true) == NONE);
+        check(gate.visible(page, false) == NONE);
+        check(gate.background() == null);
+        check(gate.visible(next, false) == NONE);
+        var interval = gate.background();
+        check(interval != null);
+        for (int i = 0; i < 10000; i++) {
+            check(gate.running(host, "a") == NONE);
+            check(gate.visible(next, false) == NONE);
+            check(gate.background() == interval);
+        }
+        check(gate.visible(next, true) == NONE);
+        check(gate.background() == null);
+        check(!gate.stopIfIdle(service));
+        check(gate.visible(next, false) == NONE);
+        check(gate.background() != interval);
+        check(gate.visible(next, true) == NONE);
         check(gate.running(host, null) == STOP);
         check(gate.stopIfIdle(service));
-        System.out.println("Visible: 10000 events, 0 starts. Background handoff and quick return OK");
-        System.out.println("DshTaskGate: handoff, 10000 duplicates, stale exit, re-entry and startup races OK");
+        check(gate.running(host, "a") == START);
+        gate.startFailed();
+        check(gate.visible(next, false) == START);
+        check(gate.visible(next, true) == NONE);
+        check(gate.promoted(service));
+        check(gate.running(host, null) == STOP);
+        check(gate.stopIfIdle(service));
+        check(gate.preparing(page, "a") == START);
+        check(gate.preparing(page, null) == NONE);
+        check(!gate.promoted(service));
+        check(gate.visible(next, false) == NONE);
+        System.out.println("Task start: 1 service. 10000 visible + 10000 hidden updates: no restarts. Handoff, return, retry, cancellation OK");
     }
 }

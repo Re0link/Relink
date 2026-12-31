@@ -2184,7 +2184,7 @@ void main() {
         if (call.method == 'androidSettingsStatus') {
           reads.add(call.arguments as String);
           return call.arguments == 'notifications'
-              ? {'notifications': enabled, 'reply': enabled}
+              ? {'notifications': enabled, 'reply': enabled, 'approvals': enabled}
               : {'background': true, 'battery': exempt};
         }
         if (call.method == 'openAndroidSettings') {
@@ -2230,7 +2230,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(reads, ['notifications']);
       expect(opened, isEmpty);
-      expect(find.text('已关闭'), findsNWidgets(2));
+      expect(find.text('已关闭'), findsNWidgets(3));
       await tester.tap(find.text('允许通知'));
       await tester.pumpAndSettle();
       enabled = true;
@@ -2245,10 +2245,12 @@ void main() {
       }
 
       await resume();
-      expect(find.text('已开启'), findsNWidgets(2));
+      expect(find.text('已开启'), findsNWidgets(3));
       expect(find.text('已关闭'), findsNothing);
       expect(find.text('AI 任务'), findsNothing);
       await tester.tap(find.text('角色回复'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('请求批准'));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -2282,6 +2284,7 @@ void main() {
       expect(opened, [
         'notifications',
         'reply',
+        'approvals',
         'background',
         'battery',
         'battery',

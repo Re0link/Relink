@@ -68,7 +68,7 @@ export async function openChatMirror(sessionId, remote, memoryCompletion, turnFo
   const portraits = new PortraitReactions()
   const badges = new MessageReactions()
   const originals = new WeakMap()
-  let version = 0, reviewVersion = 0, order = [], source, view, opened, failure, pending = false, closed = false
+  let version = 0, reviewVersion = 0, delegationVersion = 0, order = [], source, view, opened, failure, pending = false, closed = false
   let flow, retryWithoutTools = false
   let goal = null, todos = [], goalDirty = true, todosDirty = true
   function goalChanged() {
@@ -319,9 +319,10 @@ export async function openChatMirror(sessionId, remote, memoryCompletion, turnFo
       if (journal.length > journalLimit) journal.shift()
       notify()
     },
-    reviewChanged() {
+    controlChanged(kind) {
       if (closed) return
-      reviewVersion = ++version
+      if (kind === 'review') reviewVersion = ++version
+      else delegationVersion = ++version
       journal.push({ version, upserts: [], removed: [] })
       if (journal.length > journalLimit) journal.shift()
       notify()
@@ -350,6 +351,7 @@ export async function openChatMirror(sessionId, remote, memoryCompletion, turnFo
         && cursor.version <= version && cursor.version >= (journal[0]?.version ?? version + 1) - 1) {
         // Streaming text never scans the journal for user decisions.
         return { cursor: current, ...(cursor.version < reviewVersion ? { reviewChanged: true } : {}),
+          ...(cursor.version < delegationVersion ? { delegationChanged: true } : {}),
           changes: journal.slice(cursor.version - (journal[0]?.version ?? version + 1) + 1) }
       }
       return { cursor: current, snapshot: { order, retryWithoutTools, goal, todos, contextMeter: meter, messageReactions: badges.snapshot(), flow: flow ?? null, groups: [...sentGroups.values()],

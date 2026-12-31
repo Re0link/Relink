@@ -1,5 +1,6 @@
 import { openChatMirror } from './chat-mirror.mjs'
 import { randomUUID } from 'node:crypto'
+import { approvalAlerts } from './approval-alerts.mjs'
 import { registerRelinkRpc } from './host-rpc.mjs'
 import { deliverFlutterFrame, waitForFlutterFrame } from './lib/dsh-headless.mjs'
 import { prepareChatModel } from './model-preferences.mjs'
@@ -8,6 +9,45 @@ const idleMs = 120_000
 const endpoints = ['relinkChat/read', 'relinkChat/older', 'relinkChat/send', 'relinkChat/confirmInput', 'relinkChat/stop']
 const fail = (code, message) => ({ ok: false, error: { code, message, details: {} } })
 const piProtocols = new Set(['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai'])
+
+// Match the pending DSH call only. Never guess from the last shell command
+// or send the entire arguments object (it can contain credentials).
+export function approvalCommand(snapshot, callId) {
+  if (!callId || !snapshot) return
+  for (let i = snapshot.order.length - 1; i >= 0; i--) {
+    const node = snapshot.nodes.get(snapshot.order[i])
+    const root = node?.kind === 'tool-call' && node.data.root
+    if (root?.callId !== callId || root.phase !== 'start' || 'kind' in root) continue
+    try {
+      const command = JSON.parse(root.argsRaw)?.command
+      return typeof command === 'string' ? command : undefined
+    } catch { return }
+  }
+}
+
+// The parent's turn may already be closed, or its mirror evicted. Keep
+// only live run identities, independent of transcript and tool-call history.
+export function trackDelegation(ctx, changed) {
+  const active = new Map()
+  const start = ctx.on('subagent/start', ({ parentSessionId: id, runId }) => {
+    if (!id || !runId) return
+    const runs = active.get(id) ?? new Set()
+    if (runs.has(runId)) return
+    runs.add(runId)
+    active.set(id, runs)
+    changed(id)
+  })
+  const end = ctx.on('subagent/end', ({ parentSessionId: id, runId }) => {
+    const runs = active.get(id)
+    if (!runs?.delete(runId)) return
+    if (!runs.size) active.delete(id)
+    changed(id)
+  })
+  return {
+    count: id => active.get(id)?.size ?? 0,
+    dispose() { start(); end(); active.clear() },
+  }
+}
 
 export function installChatMirrors(ctx, isDeleting, beginTurn, memoryCompletion, turnFor) {
   const mirrors = new Map()
@@ -28,6 +68,10 @@ export function installChatMirrors(ctx, isDeleting, beginTurn, memoryCompletion,
     return agent && ctx.get('goals')?.get(agent)
   }
   const reviews = new Map()
+  const alerts = approvalAlerts(state => ctx.emit('relink/approval-alerts', state))
+  const delegated = trackDelegation(ctx, id => {
+    mirrors.get(id)?.mirror.then(mirror => mirror.controlChanged('delegation'), () => {})
+  })
   const warmedProtocols = new Set()
   const frameStop = new AbortController()
   let disposed = false
@@ -37,7 +81,11 @@ export function installChatMirrors(ctx, isDeleting, beginTurn, memoryCompletion,
     const id = randomUUID()
     const queue = reviews.get(sessionId) ?? new Map()
     reviews.set(sessionId, queue)
-    const notify = () => mirrors.get(sessionId)?.mirror.then(mirror => mirror.reviewChanged(), () => {})
+    const notify = () => {
+      const pending = queue.values().next().value?.data
+      alerts.update(sessionId, pending, pending?.kind === 'approval' ? turnFor?.(sessionId)?.role : null)
+      mirrors.get(sessionId)?.mirror.then(mirror => mirror.controlChanged('review'), () => {})
+    }
     return new Promise(resolve => {
       const cancel = () => finish('cancelled')
       const finish = outcome => {
@@ -54,7 +102,7 @@ export function installChatMirrors(ctx, isDeleting, beginTurn, memoryCompletion,
       const timeout = setTimeout(() => finish('unavailable'), 300_000)
       timeout.unref()
       signal?.addEventListener('abort', cancel, { once: true })
-      queue.set(id, { data: { ...data, id }, finish })
+      queue.set(id, { data: { ...data, id, expires: Date.now() + 300_000 }, finish })
       if (queue.size === 1) notify()
     })
   }
@@ -137,7 +185,13 @@ export function installChatMirrors(ctx, isDeleting, beginTurn, memoryCompletion,
           const packet = await mirror.read(cursor, signal, waitForChange !== false)
           // Carry only the currently actionable request, never replay past approvals from the journal.
           if (packet.snapshot || packet.reviewChanged) {
-            packet.review = reviews.get(sessionId)?.values().next().value?.data ?? null
+            const pending = reviews.get(sessionId)?.values().next().value?.data
+            packet.review = pending?.callId
+              ? { ...pending, command: approvalCommand(mirror.official, pending.callId) }
+              : pending ?? null
+          }
+          if (packet.snapshot || packet.delegationChanged) {
+            packet.runningSubagents = delegated.count(sessionId)
           }
           return { ok: true, value: { ...packet, flutterFrames: true, messageActions: ctx.get('sessionQuery') != null } }
         }
@@ -194,11 +248,16 @@ export function installChatMirrors(ctx, isDeleting, beginTurn, memoryCompletion,
     }
   }
   const remove = [...endpoints].map(endpoint => registerRelinkRpc(ctx.connection, endpoint, (args, signal) => dispatch(endpoint, args, signal)))
+  remove.push(registerRelinkRpc(ctx.connection, 'relinkChat/approvals', async (args, signal) => {
+    if (!args?.owner || typeof args.owner !== 'string') return fail('relink/invalid', '缺少角色')
+    return { ok: true, value: await alerts.read(args.owner, args.version, signal) }
+  }))
   remove.push(ctx.on('approval/request', (req, next) => {
     const preset = ctx.get('agentPresets')?.composedPreset(req.agent.ctx)
     if (preset !== 'relink-chat' && preset !== 'relink-create') return next()
     return review(req.agent.session.id, {
-      kind: 'approval', tool: req.toolName, reason: req.reason ?? req.displayReason?.zh ?? req.displayReason?.en ?? '',
+      kind: 'approval', tool: req.toolName, callId: req.callId,
+      reason: req.displayReason?.zh ?? req.reason ?? req.displayReason?.en ?? '',
     }, req.signal)
   }))
   remove.push(registerRelinkRpc(ctx.connection, 'relinkChat/review', args => {
@@ -260,7 +319,9 @@ export function installChatMirrors(ctx, isDeleting, beginTurn, memoryCompletion,
       disposed = true
       stopProjections()
       stopActivation()
+      delegated.dispose()
       for (const id of reviews.keys()) cancelReviews(id)
+      alerts.close()
       frameStop.abort()
       await Promise.all([...remove.map(stop => stop()), ...[...mirrors].map(([id, entry]) => evict(id, entry))])
     },
