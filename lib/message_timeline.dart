@@ -52,7 +52,6 @@ class MessageTimeline extends StatefulWidget {
     this.followSubmittedTail = false,
     this.holdFirstInput = false,
     this.followFirstReply = false,
-    this.latestOnly = false,
     this.splitHistory = false,
   });
 
@@ -74,7 +73,6 @@ class MessageTimeline extends StatefulWidget {
   final bool followSubmittedTail;
   final bool holdFirstInput;
   final bool followFirstReply;
-  final bool latestOnly;
   final bool splitHistory;
 
   @override
@@ -338,7 +336,7 @@ class _MessageTimelineState extends State<MessageTimeline> {
     // The viewport height only changes its anchor and visible range. Keep the
     // delegates outside LayoutBuilder so IME settlement cannot rebuild rows
     // that remain visible. The tail IME test counts those itemBuilder calls.
-    final history = start == 0 || widget.latestOnly
+    final history = start == 0
         ? null
         : SliverList(
             delegate: SliverChildBuilderDelegate(
@@ -360,7 +358,7 @@ class _MessageTimelineState extends State<MessageTimeline> {
       delegate: SliverChildBuilderDelegate(
         (context, index) => widget.itemBuilder(context, start + index),
         childCount: widget.count - start,
-        semanticIndexOffset: widget.latestOnly ? 0 : start,
+        semanticIndexOffset: start,
         findChildIndexCallback: indexOf == null
             ? null
             : (key) {
@@ -412,9 +410,7 @@ class _MessageTimelineState extends State<MessageTimeline> {
                       : const AlwaysScrollableScrollPhysics(),
                   center: _turn,
                   anchor: height > 0 ? _readingLine / height : 0,
-                  semanticChildCount: widget.latestOnly
-                      ? widget.count - start
-                      : widget.count,
+                  semanticChildCount: widget.count,
                   slivers: [
                     if (page != null)
                       SliverList.builder(

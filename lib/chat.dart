@@ -110,14 +110,12 @@ class ChatPage extends StatelessWidget {
     required this.draft,
     required this.focus,
     this.approvals,
-    this.onClosePreview,
     this.startCall = false,
   });
   final ChatState chat;
   final TextEditingController draft;
   final FocusNode focus;
   final ApprovalNavigation? approvals;
-  final VoidCallback? onClosePreview;
   final bool startCall;
 
   @override
@@ -126,7 +124,6 @@ class ChatPage extends StatelessWidget {
     approvals: approvals,
     draft: draft,
     focus: focus,
-    onClosePreview: onClosePreview,
     startCall: startCall,
   );
 }
@@ -138,7 +135,6 @@ class _ChatPane extends StatefulWidget {
     this.approvals,
     this.draft,
     this.focus,
-    this.onClosePreview,
     this.startCall = false,
     this.link,
     this.openDrawer,
@@ -146,7 +142,7 @@ class _ChatPane extends StatefulWidget {
   final ChatState chat;
   final TextEditingController? draft;
   final FocusNode? focus;
-  final VoidCallback? onClosePreview, openDrawer;
+  final VoidCallback? openDrawer;
   final bool startCall;
   final CloudLink? link;
   final ApprovalNavigation? approvals;
@@ -161,7 +157,6 @@ class _ChatPaneState extends State<_ChatPane> {
       TextEditingController.fromValue(widget.chat.readComposer());
   late final _focus = widget.focus ?? FocusNode();
   final _drawer = GlobalKey<PushSidebarState>();
-  final _history = GlobalKey<ChatHistoryState>();
   final _remotePane = GlobalKey<_ChatPaneState>();
   CloudLink? _selected;
   _ChatPaneState get _visible => _remotePane.currentState ?? this;
@@ -214,7 +209,6 @@ class _ChatPaneState extends State<_ChatPane> {
   bool _pickingAttachment = false;
   bool _modelPickerOpen = false;
   bool _draftHasContent = false;
-  bool _previewExpanded = false;
   String _observedDraftText = '';
 
   late final StreamSubscription<String> _actionErrors;
@@ -247,9 +241,7 @@ class _ChatPaneState extends State<_ChatPane> {
         unawaited(showToolsDisabled(context, model));
       }
     });
-    if (widget.onClosePreview == null) {
-      _draftLifecycle = AppLifecycleListener(onHide: _stashDraft);
-    }
+    _draftLifecycle = AppLifecycleListener(onHide: _stashDraft);
     _observedDraftText = _draft.text;
     _draftHasContent = _observedDraftText.trim().isNotEmpty;
     _draft.addListener(_draftChanged);
@@ -258,16 +250,12 @@ class _ChatPaneState extends State<_ChatPane> {
         if (mounted && ModalRoute.isCurrentOf(context) == true) _openCall();
       });
     }
-    if (widget.onClosePreview != null) {
-      widget.chat.prepareDshDraft(_observedDraftText);
-    }
   }
 
   void _draftChanged() {
     final text = _draft.text;
     if (_observedDraftText == text) return;
     _observedDraftText = text;
-    if (widget.onClosePreview != null) widget.chat.prepareDshDraft(text);
     final hasContent = text.trim().isNotEmpty;
     if (_draftHasContent && !hasContent) widget.chat.companionDraftCleared();
     _draftHasContent = hasContent;
@@ -827,7 +815,7 @@ class _ChatPaneState extends State<_ChatPane> {
 
   @override
   Widget build(BuildContext context) =>
-      widget.onClosePreview != null || widget.link != null
+      widget.link != null
       ? _chat(context)
       : PushSidebar(
           key: _drawer,
@@ -841,9 +829,7 @@ class _ChatPaneState extends State<_ChatPane> {
             _visible._focus.unfocus();
             _visible._plusOpen.value = false;
           },
-          onBack: () => _history.currentState?.consumeBack() ?? false,
           panel: (_, leave) => ChatHistory(
-            key: _history,
             chat: widget.chat,
             activeCloud: _selected,
             onCloud: (link, id) => leave(() => _selectCloud(link, id)),
@@ -860,10 +846,6 @@ class _ChatPaneState extends State<_ChatPane> {
               _returnLocal();
               _selectConversation('');
             }),
-            onRole: (role) {
-              _returnLocal();
-              _chooseRole(role);
-            },
             onDelete: _confirmDelete,
             onActiveFolderRemoved: _afterRemoval,
           ),
@@ -931,9 +913,7 @@ class _ChatPaneState extends State<_ChatPane> {
       Widget withVoicePlayback(Widget child) => ConversationVoiceScope(
         output: widget.chat.voiceOutput,
         conversation: conversationId,
-        child: widget.onClosePreview != null
-            ? child
-            : VoiceCallHost(key: _call, chat: widget.chat, child: child),
+        child: VoiceCallHost(key: _call, chat: widget.chat, child: child),
       );
       final role = screen.savedRole ?? widget.chat.role(screen.roleName);
       final backgroundScope = widget.chat.chatBackgroundScope(role.name);
@@ -958,30 +938,22 @@ class _ChatPaneState extends State<_ChatPane> {
           screen.composerGenerating ||
           waitingForReply ||
           screen.retryingTurn != null;
-      final canRestart =
-          widget.onClosePreview == null &&
-          reply == null &&
-          !portraitBusy &&
-          !screen.rewriting;
+      final canRestart = reply == null && !portraitBusy && !screen.rewriting;
       final steering = generating && reply?.canSteer == true;
       final companionInput = generating && reply?.isCompanion == true;
       final accepting = reply == null || steering || companionInput;
       final timelineId = conversationId ?? attachmentInput?.conversationId;
       final usesDsh = screen.usesDsh;
-      final preview = widget.onClosePreview;
-      final latestOnly = preview != null && !_previewExpanded;
       final portraitSize = _portraitSide(
         context,
         ref.watch(portraitSizeProvider(widget.chat)),
       );
       // Only the idle header sets the transcript origin. The caption's
       // second line overlays it without moving the first message.
-      final idleReadingInset = preview == null
-          ? MediaQuery.viewPaddingOf(context).top +
-                (portraitSize == 0 ? 64 : portraitSize + 46)
-          : 0.0;
+      final idleReadingInset =
+          MediaQuery.viewPaddingOf(context).top +
+          (portraitSize == 0 ? 64 : portraitSize + 46);
       final entering =
-          preview != null ||
           ModalRoute.of(context)?.animation?.status == AnimationStatus.forward;
       void reportTail(MessageTailEnd? end) {
         if (!mounted) return;
@@ -1025,7 +997,7 @@ class _ChatPaneState extends State<_ChatPane> {
             chatModeDisplayProvider((widget.chat, mode)),
           );
           final toolbar = mode == ReplyMode.assistant && display.replyToolbar;
-          final keepActions = canRestart || (preview == null && toolbar);
+          final keepActions = canRestart || toolbar;
           final openingMenu = opening != null && keepActions
               ? _openingMenu(conversationId ?? '', role.name)
               : null;
@@ -1049,7 +1021,7 @@ class _ChatPaneState extends State<_ChatPane> {
                         }),
                       );
                       return DshTimeline(
-                        choiceChat: preview == null ? widget.chat : null,
+                        choiceChat: widget.chat,
                         onCloudSignIn: widget.link == null
                             ? null
                             : (ctx, retry) => showCloudAccount(
@@ -1084,8 +1056,8 @@ class _ChatPaneState extends State<_ChatPane> {
                                 request,
                               )
                             : null,
-                        onQuote: preview == null ? _quoteMessage : null,
-                        onDeleteVoice: preview == null && conversationId != null
+                        onQuote: _quoteMessage,
+                        onDeleteVoice: conversationId != null
                             ? (message) => unawaited(
                                 _deleteVoice(conversationId, message),
                               )
@@ -1094,16 +1066,8 @@ class _ChatPaneState extends State<_ChatPane> {
                         showNewTurn: waitingForReply,
                         replyBusy: !canRestart,
                         readingInset: readingInset,
-                        topGap: preview == null
-                            ? MessageTimeline.defaultTopGap
-                            : 22,
-                        bottomUnderlay: preview == null
-                            ? chatComposerUnderlay
-                            : 0,
-                        bottomGap: preview == null
-                            ? chatMessageBottomGap
-                            : MessageTimeline.defaultBottomGap,
-                        latestOnly: latestOnly,
+                        bottomUnderlay: chatComposerUnderlay,
+                        bottomGap: chatMessageBottomGap,
                         onTailEnd: reportTail,
                         replyMenu:
                             keepActions &&
@@ -1144,11 +1108,9 @@ class _ChatPaneState extends State<_ChatPane> {
                     rolePhoto: rolePhoto,
                     reply: generating ? reply : null,
                     readingInset: readingInset,
-                    latestOnly: latestOnly,
-                    preview: preview != null,
                     onTailEnd: reportTail,
                     canAct: canRestart && localTimeline.dshOrigin == null,
-                    onQuote: preview == null ? _quoteMessage : null,
+                    onQuote: _quoteMessage,
                     onEdit: _edit,
                     onRetry: widget.chat.retry,
                     replyMenu: (message) =>
@@ -1166,7 +1128,7 @@ class _ChatPaneState extends State<_ChatPane> {
           );
         },
       );
-      Widget composer(BuildContext context, {double? availableHeight}) {
+      Widget composer(BuildContext context) {
         return ListenableBuilder(
           listenable: _composerInput,
           builder: (context, _) => Consumer(
@@ -1242,91 +1204,15 @@ class _ChatPaneState extends State<_ChatPane> {
                       chatModelCatalogProvider(screen.connection!).future,
                     ),
               readModelSelection: () => screen.modelSelection,
-              embedded: preview != null,
-              textHeightExcludesKeyboard: availableHeight != null,
               availableTextHeight:
-                  availableHeight ??
                   MediaQuery.sizeOf(context).height -
-                      MediaQuery.viewPaddingOf(context).top -
-                      132,
+                  MediaQuery.viewPaddingOf(context).top -
+                  132,
             ),
           ),
         );
       }
 
-      if (preview != null) {
-        return withVoicePlayback(
-          LayoutBuilder(
-            builder: (context, viewport) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton.icon(
-                            icon: Icon(
-                              _previewExpanded
-                                  ? Icons.expand_more_rounded
-                                  : Icons.expand_less_rounded,
-                              size: 16,
-                            ),
-                            label: Text(
-                              uiLabel(
-                                context,
-                                _previewExpanded ? '只看最新一组' : '展开较早的对话',
-                              ),
-                            ),
-                            onPressed: () => setState(
-                              () => _previewExpanded = !_previewExpanded,
-                            ),
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () {
-                          ConversationVoiceScope.of(context)?.close();
-                          preview();
-                        },
-                        tooltip: uiLabel(context, '关闭对话'),
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: AnimatedSize(
-                    duration: Duration(
-                      milliseconds: context.reducedMotion ? 0 : 320,
-                    ),
-                    alignment: Alignment.bottomCenter,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: _previewExpanded ? 360 : 152,
-                      ),
-                      child: timeline(context),
-                    ),
-                  ),
-                ),
-                CreatorReview(
-                  session: official,
-                  chat: widget.chat,
-                  availableHeight: viewport.maxHeight - 64,
-                  composer: composer(
-                    context,
-                    // The preview already shrinks with the keyboard. Leave room
-                    // for its header and the expanded composer's controls.
-                    availableHeight: viewport.maxHeight - 132,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
       final surface = chatSurface(context);
       final scaffold = Scaffold(
         backgroundColor: surface,
@@ -1399,7 +1285,6 @@ class _ChatPaneState extends State<_ChatPane> {
               );
               return _CompanionStage(
                 key: _stage,
-                preview: preview != null,
                 onPortrait: (prompt) =>
                     _openPortrait(activeRole ?? role, prompt),
                 chat: widget.chat,
@@ -1437,16 +1322,14 @@ class _MessageList extends StatefulWidget {
     required this.rolePhoto,
     required this.reply,
     required this.readingInset,
-    required this.latestOnly,
-    required this.preview,
     required this.onTailEnd,
     required this.canAct,
     required this.replyMenu,
-    this.onQuote,
+    required this.onQuote,
     required this.onEdit,
     required this.onRetry,
   });
-  final ValueChanged<MessageQuote>? onQuote;
+  final ValueChanged<MessageQuote> onQuote;
   final Conversation conversation;
   final ReplyMenu? openingMenu;
   final ChatState chat;
@@ -1456,7 +1339,6 @@ class _MessageList extends StatefulWidget {
   final ValueListenable<RolePhoto?> rolePhoto;
   final ActiveReply? reply;
   final double readingInset;
-  final bool latestOnly, preview;
   final ValueChanged<MessageTailEnd?> onTailEnd;
   final bool canAct;
   final ValueChanged<Message> onEdit;
@@ -1469,7 +1351,6 @@ class _MessageList extends StatefulWidget {
 
 class _MessageListState extends State<_MessageList> {
   int _lastUserIndex = -1;
-  int _latestGroupStart = 0;
 
   @override
   void initState() {
@@ -1481,12 +1362,6 @@ class _MessageListState extends State<_MessageList> {
   void _findLastUser() {
     final messages = widget.conversation.messages;
     _lastUserIndex = messages.lastIndexWhere((item) => item.user);
-    if (widget.preview) {
-      _latestGroupStart = math.max(0, _lastUserIndex);
-      while (_latestGroupStart > 0 && messages[_latestGroupStart - 1].user) {
-        _latestGroupStart--;
-      }
-    }
   }
 
   @override
@@ -1511,20 +1386,14 @@ class _MessageListState extends State<_MessageList> {
         : math.max(0, _lastUserIndex);
     return MessageTimeline(
       count: messages.length,
-      splitHistory: widget.companion && !widget.preview && turnStart > 0,
+      splitHistory: widget.companion && turnStart > 0,
       followSubmittedTail: widget.companion,
-      turnStart: widget.preview
-          ? (widget.latestOnly ? _latestGroupStart : 0)
-          : turnStart,
+      turnStart: turnStart,
       turnKey: lastUser?.id,
       showNewTurn: widget.reply != null,
       readingInset: widget.readingInset,
-      topGap: widget.preview ? 22 : MessageTimeline.defaultTopGap,
-      bottomUnderlay: widget.preview ? 0 : chatComposerUnderlay,
-      bottomGap: widget.preview
-          ? MessageTimeline.defaultBottomGap
-          : chatMessageBottomGap,
-      latestOnly: widget.latestOnly,
+      bottomUnderlay: chatComposerUnderlay,
+      bottomGap: chatMessageBottomGap,
       onTailEnd: widget.onTailEnd,
       itemBuilder: (context, index) {
         final message = messages[index];
@@ -1539,7 +1408,7 @@ class _MessageListState extends State<_MessageList> {
             menu: widget.openingMenu,
             busy: !widget.canAct,
             onQuote: widget.onQuote,
-            chat: widget.preview ? null : widget.chat,
+            chat: widget.chat,
           );
         }
         final style = messageTextStyle(
@@ -1561,10 +1430,7 @@ class _MessageListState extends State<_MessageList> {
             : message.id;
         final toolbar = !widget.companion && display.replyToolbar;
         final keepActions =
-            widget.canAct ||
-            (toolbar &&
-                !widget.preview &&
-                widget.conversation.dshOrigin == null);
+            widget.canAct || (toolbar && widget.conversation.dshOrigin == null);
         final menu = !user && keepActions && active == null && index > 0
             ? widget.replyMenu(message)
             : null;
@@ -1609,7 +1475,7 @@ class _MessageListState extends State<_MessageList> {
                   )
               ? MessageTimeAnchor(message.sentAt!, companion: widget.companion)
               : null,
-          menu: active == null && !widget.preview
+          menu: active == null
               ? MessageMenu(
                   () => body,
                   quote: MessageQuote.handler(
@@ -1652,11 +1518,7 @@ class _MessageListState extends State<_MessageList> {
         final row = Padding(
           key: ValueKey(replyKey),
           padding: EdgeInsets.only(
-            bottom:
-                widget.companion ||
-                    (!widget.preview && index == messages.length - 1)
-                ? 0
-                : 16,
+            bottom: widget.companion || index == messages.length - 1 ? 0 : 16,
           ),
           child: KeyedSubtree(key: ValueKey(message.id), child: content),
         );

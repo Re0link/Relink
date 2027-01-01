@@ -190,53 +190,6 @@ class ModelFormIconButton extends StatelessWidget {
   );
 }
 
-class ModelFormButton extends StatelessWidget {
-  const ModelFormButton(
-    this.label,
-    this.onTap, {
-    super.key,
-    this.primary = false,
-    this.danger = false,
-    this.height = 42,
-  });
-  final String label;
-  final VoidCallback? onTap;
-  final bool primary, danger;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => TextButton(
-    onPressed: onTap,
-    style: TextButton.styleFrom(
-      minimumSize: Size(0, height),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      foregroundColor: danger
-          ? Colors.white
-          : primary
-          ? context.modelCard
-          : context.modelText,
-      backgroundColor: danger
-          ? context.modelDanger
-          : primary
-          ? context.modelText
-          : context.modelInput,
-      disabledForegroundColor: primary
-          ? context.modelMuted
-          : context.modelSubtle,
-      disabledBackgroundColor: primary && !context.dark
-          ? const Color(0xffe7e7ec)
-          : context.modelInput,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      textStyle: TextStyle(
-        fontSize: 14,
-        fontWeight: primary || danger ? FontWeight.w600 : FontWeight.w500,
-      ),
-    ),
-    child: Text(uiLabel(context, label)),
-  );
-}
-
 Future<T?> showModelOverlay<T>(
   BuildContext context,
   WidgetBuilder builder, {

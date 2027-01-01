@@ -263,6 +263,13 @@ void main() {
         if (identical(render, historyRender)) historyPaints++;
       };
       try {
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(find.text('聊天记录'));
+          await tester.pumpAndSettle();
+        }
+        expect(historyBuilds, 0);
+        expect(historyLayouts, 0);
+        expect(historyPaints, 0);
         await tester.tapAt(const Offset(350, 450));
         final exit = await positions(foreground, leaving);
         expect(exit.last, lessThan(exit[1]));
@@ -314,19 +321,10 @@ void main() {
       );
       await tester.tap(find.text('聊天记录'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('全部'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('青禾'));
-      await tester.pumpAndSettle();
       expect(history, findsOneWidget);
-      expect(find.text('青禾的记录'), findsOneWidget);
-      await tester.tap(find.text('全部'));
-      await tester.pumpAndSettle();
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(history, findsOneWidget);
-      await tester.tap(find.text('小测'));
-      await tester.pumpAndSettle();
+      expect(find.text('青禾的记录'), findsNothing);
+      expect(find.text('全部'), findsNothing);
+      expect(chat.activeRole, '小测');
       expect(find.text('另一条记录'), findsOneWidget);
       await tester.dragFrom(const Offset(220, 450), const Offset(-211, 0));
       await tester.pumpAndSettle();

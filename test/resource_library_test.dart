@@ -950,7 +950,6 @@ void main() {
               chat: chat,
               onOpen: chat.open,
               onNew: () {},
-              onRole: (_) {},
               onDelete: (_) {},
               onWork: (v) => selected = v,
             ),
@@ -1052,7 +1051,6 @@ void main() {
             body: ChatHistory(
               chat: chat,
               onOpen: chat.open,
-              onRole: (_) {},
               onNew: () {},
               onDelete: (_) {},
             ),

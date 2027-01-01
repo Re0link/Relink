@@ -8,12 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'chat_state.dart';
-import 'chat_mist.dart' show mistIcon;
 import 'companion_chrome.dart';
 import 'controls.dart';
 import 'dsh_remote.dart' show VoiceReadiness, DshRemoteError;
 import 'local_feature.dart';
-import 'message_frame.dart' show companionMessageGap;
 import 'role_catalog.dart';
 import 'voice_input.dart';
 import 'voice_output.dart';

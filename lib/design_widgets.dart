@@ -105,7 +105,6 @@ class LobbyHeader extends StatelessWidget {
           children: [
             for (final action in actions)
               action.buildButton(
-                bare: true,
                 tint: whiteForeground ? Colors.white : null,
               ),
           ],
@@ -523,51 +522,32 @@ class LobbyDividerPainter extends CustomPainter {
       _paint.color != previous._paint.color || visible != previous.visible;
 }
 
-class LobbyHeaderAction extends StatelessWidget {
-  const LobbyHeaderAction(this.icon, this.label, this.onTap, {super.key});
+class LobbyHeaderAction {
+  const LobbyHeaderAction(this.icon, this.label, this.onTap, {this.key});
 
+  final Key? key;
   final String icon, label;
   final VoidCallback? onTap;
 
-  Widget buildButton({bool bare = false, Color? tint}) => RoundAction(
-    switch ((bare, icon)) {
-      (true, 'search' || 'plus') => 'header_badge_$icon',
-      (true, 'more_h_wide') => 'header_badge_more',
+  Widget buildButton({Color? tint}) => RoundAction(
+    switch (icon) {
+      'search' || 'plus' => 'header_badge_$icon',
+      'more_h_wide' => 'header_badge_more',
       _ => icon,
     },
     label,
     onTap,
-    key: bare ? key : null,
+    key: key,
     tint: tint,
-    style: bare ? RoundStyle.lobby : RoundStyle.group,
-    hitSize: bare ? 44 : 40,
-    discSize: bare ? 44 : 40,
-    activeFill: bare ? Colors.transparent : null,
-    iconSize: switch ((bare, icon)) {
-      (true, 'search' || 'plus') => 25,
-      (true, 'more_h_wide') => 23,
-      (true, _) => 27,
-      (false, 'search') => 19,
-      (false, 'retry') => 18,
-      (false, _) => 20,
+    style: RoundStyle.lobby,
+    hitSize: 44,
+    discSize: 44,
+    activeFill: Colors.transparent,
+    iconSize: switch (icon) {
+      'search' || 'plus' => 25,
+      'more_h_wide' => 23,
+      _ => 27,
     },
-  );
-
-  @override
-  Widget build(BuildContext context) => buildButton();
-}
-
-class ActionGroup extends StatelessWidget {
-  const ActionGroup({super.key, required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: controlSurface(context.dark),
-    child: Padding(
-      padding: const EdgeInsets.all(2),
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
-    ),
   );
 }
 
@@ -688,70 +668,6 @@ class RoleAvatar extends StatelessWidget {
       ),
     );
   }
-}
-
-class DesignSearchField extends StatelessWidget {
-  const DesignSearchField({
-    super.key,
-    required this.hint,
-    this.onChanged,
-    this.onTap,
-    this.autofocus = false,
-    this.height = 44,
-  });
-
-  final String hint;
-  final ValueChanged<String>? onChanged;
-  final VoidCallback? onTap;
-  final bool autofocus;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: context.bubble,
-    borderRadius: const BorderRadius.all(Radius.circular(10)),
-    child: InkWell(
-      borderRadius: const BorderRadius.all(Radius.circular(10)),
-      onTap: onTap,
-      child: SizedBox(
-        height: height,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            spacing: 8,
-            children: [
-              RpIcon('search', size: 17, color: context.secondaryText),
-              Expanded(
-                child: onTap != null
-                    ? Text(
-                        uiLabel(context, hint),
-                        style: TextStyle(
-                          color: context.secondaryText,
-                          fontSize: 14,
-                        ),
-                      )
-                    : TextField(
-                        autofocus: autofocus,
-                        onChanged: onChanged,
-                        cursorColor: accent,
-                        style: TextStyle(
-                          fontSize: height == 44 ? 15 : 14,
-                          color: context.foreground,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: uiLabel(context, hint),
-                          hintStyle: TextStyle(color: context.secondaryText),
-                          border: InputBorder.none,
-                          isCollapsed: true,
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class ChatSheetHeader extends StatelessWidget {

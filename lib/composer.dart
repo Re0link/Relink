@@ -99,8 +99,6 @@ class Composer extends StatefulWidget {
     this.contextMeter,
     this.session,
     this.readModelSelection,
-    this.embedded = false,
-    this.textHeightExcludesKeyboard = false,
   });
 
   final TextEditingController draft;
@@ -124,8 +122,6 @@ class Composer extends StatefulWidget {
   final ValueListenable<DshContextMeter?>? contextMeter;
   final DshChat? session;
   final DshModelSelection? Function()? readModelSelection;
-  final bool embedded;
-  final bool textHeightExcludesKeyboard;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -865,9 +861,7 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                                   ),
                                   builder: (_, reserve, child) =>
                                       ComposerEditorLimit(
-                                        keyboard: widget.textHeightExcludesKeyboard
-                                            ? null
-                                            : _keyboard,
+                                        keyboard: _keyboard,
                                         followCapsule: followsIme,
                                         lineHeight: _lineHeight,
                                         availableHeight: widget.availableTextHeight -
@@ -1082,9 +1076,7 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                 valueListenable: _plan.reserve,
                 child: contents,
                 builder: (_, reserve, child) => ComposerEditorLimit(
-                  keyboard: reserve == 0 || widget.textHeightExcludesKeyboard
-                      ? null
-                      : _keyboard,
+                  keyboard: reserve == 0 ? null : _keyboard,
                   followCapsule: followsIme,
                   lineHeight: mistInputHeight + 15 + _lineHeight +
                       accessoryHeight + planHeaderHeight,
@@ -1109,12 +1101,6 @@ class _ComposerState extends State<Composer> with WidgetsBindingObserver {
                   child: plus == null ? bar : plusTray(bar),
                 ),
               );
-              if (widget.embedded) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: input,
-                );
-              }
               return ComposerInsets(
                 keyboard: _keyboard,
                 // The capsule handles its own height inside this boundary.

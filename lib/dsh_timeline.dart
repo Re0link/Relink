@@ -129,7 +129,6 @@ class DshTimeline extends StatefulWidget {
     this.onQuote,
     this.onDeleteVoice,
     this.companionDelivery,
-    this.latestOnly = false,
   });
 
   final DshChat? chat;
@@ -167,7 +166,6 @@ class DshTimeline extends StatefulWidget {
   final ValueChanged<MessageQuote>? onQuote;
   final ValueChanged<Message>? onDeleteVoice;
   final ({String request, List<Message> bubbles})? companionDelivery;
-  final bool latestOnly;
 
   @override
   State<DshTimeline> createState() => _DshTimelineState();
@@ -309,7 +307,6 @@ class _DshTimelineState extends State<DshTimeline> {
       }
       _structure = _listenToStructure();
     }
-    if (oldWidget.latestOnly && !widget.latestOnly) unawaited(_older());
   }
 
   void _indexOrder(List<String> order) {
@@ -1106,9 +1103,7 @@ class _DshTimelineState extends State<DshTimeline> {
           // Opening a long companion transcript from its first row forces
           // the forward sliver to build every row on its way to the bottom.
           // Keep a stable split at the last restored message across appends.
-          final session = widget.latestOnly || retryIndex != null
-              ? null
-              : nodes;
+          final session = retryIndex != null ? null : nodes;
           double? initialOffset;
           if (!_placedHistory && (itemCount > 0 || echoes.isNotEmpty)) {
             _placedHistory = true;
@@ -1132,8 +1127,7 @@ class _DshTimelineState extends State<DshTimeline> {
               // not walk through offscreen history or move this split.
               final input = _items[_latestGroupStart!].key;
               _historyPivot = chat?.timelineRowKey(input) ?? input;
-            } else if (!widget.latestOnly &&
-                retryIndex == null &&
+            } else if (retryIndex == null &&
                 !widget.showNewTurn &&
                 itemCount > 1 &&
                 !_items[itemCount - 1].heading &&
@@ -1143,24 +1137,15 @@ class _DshTimelineState extends State<DshTimeline> {
               _historyPivot = _items[itemCount - 1].key;
             }
           }
-          final pivot = _historyPivot == null || widget.latestOnly
+          final pivot = _historyPivot == null
               ? null
               : indexOf(ValueKey(_historyPivot!));
-          final turnStart = widget.latestOnly
-              ? pendingTurn != null
-                    ? leading + itemCount
-                    : _latestGroupStart == null
-                    ? 0
-                    : leading + _latestGroupStart!
-              : pivot ??
-                    (anchor == null
-                        ? 0
-                        : indexOf(
-                                ValueKey(
-                                  chat?.timelineRowKey(anchor) ?? anchor,
-                                ),
-                              ) ??
-                              0);
+          final turnStart =
+              pivot ??
+              (anchor == null
+                  ? 0
+                  : indexOf(ValueKey(chat?.timelineRowKey(anchor) ?? anchor)) ??
+                      0);
           final retryingTools = nodes?.retryWithoutTools.value == true;
           final rows = retryIndex == null
               ? leading +
@@ -1195,10 +1180,7 @@ class _DshTimelineState extends State<DshTimeline> {
             count: rows + (retryingTools ? 1 : 0),
             // Acknowledging the first input must not move the opening
             // into the reverse history sliver above the reading position.
-            turnStart:
-                !widget.latestOnly && pivot == null && turnStart == leading
-                ? 0
-                : turnStart,
+            turnStart: pivot == null && turnStart == leading ? 0 : turnStart,
             turnKey: initial?.id ?? echoes.lastOrNull?.input.id ?? _latestInput,
             // A queued companion input appears before generation starts. Use
             // its new turn key to pin the measured bubble while the draft shrinks.
@@ -1215,12 +1197,9 @@ class _DshTimelineState extends State<DshTimeline> {
             topGap: widget.topGap,
             bottomUnderlay: widget.bottomUnderlay,
             bottomGap: widget.bottomGap,
-            latestOnly: widget.latestOnly,
             onTailEnd: widget.onTailEnd,
             indexOf: (key) => indexOf(key, forChild: true),
-            onOlder: !widget.latestOnly && chat != null && hasMore
-                ? _older
-                : null,
+            onOlder: chat != null && hasMore ? _older : null,
             olderRequest: chat?.olderRequest,
             itemBuilder: (context, index) {
               if (retryingTools && index == rows) {

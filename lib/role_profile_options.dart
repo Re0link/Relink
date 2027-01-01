@@ -52,29 +52,6 @@ Future<void> _selectRoleGroup(_RoleProfileState profile) async {
   }
 }
 
-Future<void> openCompanionWorkspace(
-  BuildContext context,
-  ChatState chat,
-  ChatRole role,
-) async {
-  final next = await chooseWorkspace(
-    context,
-    current: WorkspaceLocation.decode(role.residence),
-  );
-  if (next == null || !context.mounted) return;
-  try {
-    await next.workingDirectory();
-    if (!context.mounted) return;
-    final error = await chat.saveRole(
-      chat.role(role.name).copyWith(residence: next.encode()),
-      previousName: role.name,
-    );
-    if (context.mounted && error != null) designNotice(context, error);
-  } catch (_) {
-    if (context.mounted) designNotice(context, '无法打开工作区');
-  }
-}
-
 Future<bool> _downloadRoleCard(Uint8List contents, String name) async {
   if (defaultTargetPlatform == TargetPlatform.android) {
     // The existing document picker streams the original PNG on its file

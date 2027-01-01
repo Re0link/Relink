@@ -13,6 +13,7 @@ import 'package:relink/glass_dock.dart';
 import 'package:relink/glass_material.dart';
 import 'package:relink/lobby.dart';
 import 'package:relink/main.dart';
+import 'package:relink/reply_mode_segment.dart';
 import 'package:relink/role_photo.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart'
@@ -302,7 +303,7 @@ void main() {
       expect(tester.getCenter(title).dx, tester.getCenter(lobbyHeader).dx);
       expect(DefaultTextStyle.of(tester.element(title)).style.fontSize, 18);
       expect(tester.getSize(menu), const Size(44, 44));
-      expect(find.byType(DesignSearchField), findsNothing);
+      expect(find.byType(EditableText), findsNothing);
       final search = find.descendant(
         of: lobbyHeader,
         matching: find.bySemanticsLabel('搜索'),
@@ -587,7 +588,7 @@ void main() {
     },
   );
 
-  testWidgets('top bar circles and capsules have matching borders without shadows', (
+  testWidgets('floating buttons and settings segments have matching borders without shadows', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -619,11 +620,14 @@ void main() {
                     style: RoundStyle.floating,
                     hitSize: 44,
                   ),
-                  trailing: ActionGroup(
-                    children: [
-                      LobbyHeaderAction('search', '搜索', () {}),
-                      LobbyHeaderAction('plus', '新建', () {}),
-                    ],
+                  trailing: SizedBox(
+                    width: 148,
+                    child: SettingsSegment<String>(
+                      options: const ['左', '右'],
+                      label: (option) => option,
+                      value: '左',
+                      onChanged: (_) {},
+                    ),
                   ),
                 ),
               ),
@@ -634,7 +638,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    final group = find.byType(ActionGroup);
+    final group = find.byType(SettingsSegment<String>);
     final capsule = find
         .descendant(of: group, matching: find.byType(DecoratedBox))
         .first;
@@ -658,16 +662,6 @@ void main() {
         expect(face.border, Border.all(color: stroke));
         expect(face.color, fill);
         expect(face.boxShadow ?? const [], isEmpty);
-      }
-      final icons = find.descendant(
-        of: group,
-        matching: find.byType(AnimatedContainer),
-      );
-      expect(icons, findsNWidgets(2));
-      for (final icon in tester.widgetList<AnimatedContainer>(icons)) {
-        final face = icon.decoration! as BoxDecoration;
-        expect(face.border, isNull);
-        expect(face.boxShadow, isNull);
       }
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(surface),
@@ -1033,137 +1027,47 @@ void main() {
     },
   );
 
-  testWidgets('the selected avatar without art uses the blue gradient', (
+  testWidgets('history title stays passive across create and chat modes', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final chat = ChatState(
-      const PreviewStore(),
+      _SavedChanges(),
       saved: const {'theme': 'Light', 'open': 'test'},
-      chats: const [Conversation('test', '小测', [])],
+      chats: const [
+        Conversation('test', '小测', [], label: '本人的记录'),
+        Conversation('friend', '青禾', [], label: '青禾的记录'),
+      ],
     );
     addTearDown(chat.dispose);
-    const screen = ValueKey('drawer-pixels');
     tester.platformDispatcher.defaultRouteNameTestValue = '/chat';
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: screen,
-        child: RelinkApp(chat: chat, version: 'test'),
-      ),
-    );
+    await tester.pumpWidget(RelinkApp(chat: chat, version: 'test'));
     await tester.pumpAndSettle();
     await tester.longPress(find.bySemanticsLabel('聊天记录'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('历史会话'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('聊天记录'));
+    final history = find.byType(ChatHistory);
+    Finder inside(Finder child) => find.descendant(of: history, matching: child);
+    final title = inside(find.text('聊天记录'));
+    final record = inside(find.text('本人的记录'));
+    final position = tester.getRect(record);
+    await tester.tap(inside(find.text('创造')));
     await tester.pumpAndSettle();
-    final avatar = tester.getRect(
-      find
-          .descendant(
-            of: find.byType(ChatHistory),
-            matching: find.byType(RoleAvatar),
-          )
-          .first,
-    );
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(screen),
-    );
-    final channels = await tester.runAsync(() async {
-      final image = boundary.toImageSync();
-      try {
-        final bytes = (await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        ))!;
-        final x = avatar.center.dx.round();
-        final y = (avatar.top - 2.2).floor();
-        final top = (y * image.width + x) * 4;
-        final bottom = ((avatar.bottom + 1.2).round() * image.width + x) * 4;
-        return (top: bytes.getUint32(top), bottom: bytes.getUint32(bottom));
-      } finally {
-        image.dispose();
-      }
-    });
-    final top = channels!.top;
-    final bottom = channels.bottom;
-    expect((top >> 8 & 255) - (top >> 24 & 255), greaterThan(70));
-    expect((bottom >> 8 & 255) - (bottom >> 24 & 255), greaterThan(60));
-    expect(top, isNot(bottom));
-  });
-
-  testWidgets('all roles only animates the circular icon before opening', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final chat = ChatState(
-      const PreviewStore(),
-      saved: const {'theme': 'Light', 'open': 'test'},
-      chats: const [Conversation('test', '小测', [])],
-    );
-    addTearDown(chat.dispose);
-    const screen = ValueKey('all-roles-pixels');
-    tester.platformDispatcher.defaultRouteNameTestValue = '/chat';
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: screen,
-        child: RelinkApp(chat: chat, version: 'test'),
-      ),
-    );
+    expect(record, findsNothing);
+    await tester.tap(title);
     await tester.pumpAndSettle();
-    await tester.longPress(find.bySemanticsLabel('聊天记录'));
+    await tester.tap(inside(find.text('聊天')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('历史会话'));
+    expect(inside(find.byType(RoleAvatar)), findsNothing);
+    expect(inside(find.text('全部')), findsNothing);
+    expect(inside(find.text('青禾的记录')), findsNothing);
+    expect(tester.getRect(record), position);
+    expect(chat.activeRole, '小测');
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('聊天记录'));
-    await tester.pumpAndSettle();
-    final label = find.text('全部');
-    final button = find.ancestor(of: label, matching: find.byType(InkWell));
-    final circle = find.descendant(of: button, matching: find.byType(Material));
-    final position = tester.getRect(label);
-    final rail = find.byKey(const PageStorageKey('history-role-rail'));
-    final railBefore = tester.widget(rail);
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(screen),
-    );
-    Future<void> expectPlainLabelBackground() async {
-      await tester.runAsync(() async {
-        final image = boundary.toImageSync();
-        try {
-          final pixels = (await image.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          ))!;
-          final x = position.center.dx.round();
-          final y = (position.top - 2).round();
-          expect(pixels.getUint32((y * image.width + x) * 4), 0xfcfcfcff);
-        } finally {
-          image.dispose();
-        }
-      });
-    }
-
-    expect(tester.getRect(circle).width, 42);
-    final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
-    await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(position.center);
-    await tester.pumpAndSettle();
-    await expectPlainLabelBackground();
-    await mouse.removePointer();
-
-    final finger = await tester.startGesture(position.center);
-    await tester.pump(const Duration(milliseconds: 110));
-    await tester.pump(const Duration(milliseconds: 220));
-    expect(tester.getRect(circle).width, closeTo(42 * .92, .01));
-    expect(tester.getRect(label), position);
-    expect(tester.widget(rail), same(railBefore));
-    await expectPlainLabelBackground();
-    await finger.up();
-    await tester.pump();
-    expect(find.textContaining('全部角色'), findsNothing);
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('全部角色'), findsOneWidget);
+    expect(history, findsNothing);
   });
 
   testWidgets('empty inbox shows a passive label above the dock', (
@@ -1356,7 +1260,14 @@ void main() {
       expect(find.text('初音'), findsNothing);
       final header = find.byType(LobbyHeader);
       expect(tester.widget<LobbyHeader>(header).title, '联系人');
-      expect(find.byType(ActionGroup), findsNothing);
+      final actions = tester.widgetList<RoundAction>(
+        find.descendant(of: header, matching: find.byType(RoundAction)),
+      );
+      expect(actions.map((action) => action.label), ['侧边栏', '搜索角色', '添加角色']);
+      for (final action in actions) {
+        expect(action.style, RoundStyle.lobby);
+        expect(action.hitSize, 44);
+      }
       final dock = find.byType(GlassDock);
       for (final tab in ['联系人', '模型']) {
         await tester.tap(

@@ -1,8 +1,6 @@
 import 'app_language.dart';
 import 'cloud_ui.dart';
 import 'cloud_host.dart';
-import 'dart:async';
-import 'dart:ui' show PathMetric;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
@@ -13,16 +11,12 @@ import 'relink_dialog.dart';
 import 'chat_failure_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'chat_display.dart';
 import 'workspace_location.dart';
 import 'work_folder_sheet.dart';
 import 'chat_screen_provider.dart';
 import 'chat_state.dart';
 import 'companion_chrome.dart';
 import 'controls.dart';
-import 'design_widgets.dart';
-import 'role_catalog.dart';
-import 'role_photo.dart';
 import 'state_providers.dart';
 
 class ChatHistory extends ConsumerStatefulWidget {
@@ -38,7 +32,6 @@ class ChatHistory extends ConsumerStatefulWidget {
     this.onMode,
     this.onTemplate,
     this.onActiveFolderRemoved,
-    required this.onRole,
     required this.onDelete,
   });
 
@@ -48,18 +41,15 @@ class ChatHistory extends ConsumerStatefulWidget {
   final ValueChanged<WorkFolder>? onWork;
   final ValueChanged<bool>? onMode;
   final void Function(WorkFolder, int)? onTemplate;
-  final ValueChanged<String> onOpen, onRole, onDelete;
+  final ValueChanged<String> onOpen, onDelete;
   final VoidCallback onNew;
   final VoidCallback? onActiveFolderRemoved;
 
   @override
-  ConsumerState<ChatHistory> createState() => ChatHistoryState();
+  ConsumerState<ChatHistory> createState() => _ChatHistoryState();
 }
 
-class ChatHistoryState extends ConsumerState<ChatHistory> {
-  bool _showRoles = false;
-  bool _all = false;
-
+class _ChatHistoryState extends ConsumerState<ChatHistory> {
   final _work = <(String, String), _HistoryGroup>{};
   String? _activeFolder;
 
@@ -112,17 +102,6 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
     }
   }
 
-  void _closeAll() {
-    FocusScope.of(context).unfocus();
-    setState(() => _all = false);
-  }
-
-  bool consumeBack() {
-    if (!_all) return false;
-    _closeAll();
-    return true;
-  }
-
   @override
   Widget build(BuildContext context) {
     _index(ref.watch(conversationsProvider(widget.chat)));
@@ -133,170 +112,125 @@ class ChatHistoryState extends ConsumerState<ChatHistory> {
       ).select((value) => (value.roleName, value.conversationId, value.work)),
     );
     final selectedId = active == null ? currentId : null;
-    final roles = _showRoles
-        ? ref.watch(roleDirectoryProvider(widget.chat))
-        : const <ChatRole>[];
     final c = CompanionColors(context);
     return Material(
       color: c.bg,
       child: _HistoryViewport(
         child: SafeArea(
-          minimum: EdgeInsets.only(top: _all ? 0 : 54, bottom: 20),
-          child: _all
-              ? HistoryRoleDirectory(
-                  chat: widget.chat,
-                  roles: roles,
-                  selected: selectedRole,
-                  onBack: _closeAll,
-                  onRole: (role) {
-                    _closeAll();
-                    widget.onRole(role);
-                  },
-                  recordsFor: (role) => _chats[role]?.length ?? 0,
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          minimum: const EdgeInsets.only(top: 54, bottom: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+                child: Text(
+                  uiLabel(context, '聊天记录'),
+                  style: TextStyle(
+                    color: c.fg,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    letterSpacing: -.6,
+                  ),
+                ),
+              ),
+              Container(
+                height: 38,
+                margin: const EdgeInsets.fromLTRB(17, 0, 17, 12),
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
                   children: [
-                    Semantics(
-                      button: widget.chat.cloudOrigin == null,
-                      hint: widget.chat.cloudOrigin == null ? uiLabel(context, '切换角色') : null,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.chat.cloudOrigin == null
-                            ? () => setState(() => _showRoles = !_showRoles)
-                            : null,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
-                          child: Text(
-                            uiLabel(context, '聊天记录'),
-                            style: TextStyle(
-                              color: c.fg,
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              height: 1.25,
-                              letterSpacing: -.6,
+                    for (final work in [false, true])
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (workMode == work) return;
+                            _search.clear();
+                            FocusScope.of(context).unfocus();
+                            (widget.onMode ?? widget.chat.switchWorkMode)(work);
+                          },
+                          child: Container(
+                            alignment: Alignment.center,
+                            decoration: workMode == work
+                                ? BoxDecoration(
+                                    color: c.elevated,
+                                    borderRadius: BorderRadius.circular(22),
+                                    boxShadow: c.pill,
+                                  )
+                                : null,
+                            child: Text(
+                              uiLabel(context, work ? '创造' : '聊天'),
+                              style: TextStyle(
+                                color: workMode == work ? c.fg : c.muted,
+                                fontSize: 14,
+                                fontWeight: workMode == work
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Container(
-                      height: 38,
-                      margin: const EdgeInsets.fromLTRB(17, 0, 17, 12),
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Row(
-                        children: [
-                          for (final work in [false, true])
-                            Expanded(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  if (workMode == work) return;
-                                  _search.clear();
-                                  FocusScope.of(context).unfocus();
-                                  (widget.onMode ?? widget.chat.switchWorkMode)(
-                                    work,
-                                  );
-                                },
-                                child: Container(
-                                  alignment: Alignment.center,
-                                  decoration: workMode == work
-                                      ? BoxDecoration(
-                                          color: c.elevated,
-                                          borderRadius: BorderRadius.circular(
-                                            22,
-                                          ),
-                                          boxShadow: c.pill,
-                                        )
-                                      : null,
-                                  child: Text(
-                                    uiLabel(context, work ? '创造' : '聊天'),
-                                    style: TextStyle(
-                                      color: workMode == work ? c.fg : c.muted,
-                                      fontSize: 14,
-                                      fontWeight: workMode == work
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (_showRoles && !workMode)
-                      HistoryRoleRail(
-                        chat: widget.chat,
-                        roles: roles,
-                        selected: selectedRole,
-                        onRole: widget.onRole,
-                        onAll: () {
-                          _search.clear();
-                          setState(() => _all = true);
-                        },
-                      ),
-                    Expanded(
-                      child: ValueListenableBuilder(
-                        valueListenable: _query,
-                        builder: (context, query, _) {
-                          if (workMode)
-                            return ValueListenableBuilder(
-                              valueListenable: widget.chat.workFolders,
-                              builder: (_, folders, _) =>
-                                  _tree(selectedRole, selectedId, query, c),
-                            );
-                          final group = _chats[selectedRole]?.matching(query);
-                          if (group == null || group.length == 0) {
-                            return CustomScrollView(slivers: [
-                              _cloud(selectedRole, query: query, only: true),
-                            ]);
-                          }
-                          return CustomScrollView(
-                            key: PageStorageKey('history-of-$selectedRole'),
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.onDrag,
-                            slivers: [
-                              _cloud(selectedRole, query: query),
-                              if (group.pinned.isNotEmpty)
-                                ..._section('置顶', group.pinned, selectedId, c),
-                              if (group.pinned.isNotEmpty &&
-                                  group.recent.isNotEmpty)
-                                SliverToBoxAdapter(
-                                  child: Divider(
-                                    height: 21,
-                                    thickness: 1,
-                                    indent: 20,
-                                    endIndent: 20,
-                                    color: Color(
-                                      c.dark ? 0x1affffff : 0x13111112,
-                                    ),
-                                  ),
-                                ),
-                              if (group.recent.isNotEmpty)
-                                ..._section('最近', group.recent, selectedId, c),
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: 20),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    _HistoryDock(
-                      search: _search,
-                      query: _query,
-                      work: workMode,
-                      onNew: !workMode
-                          ? widget.onNew
-                          : () => _start(selectedRole),
-                    ),
                   ],
                 ),
+              ),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: _query,
+                  builder: (context, query, _) {
+                    if (workMode)
+                      return ValueListenableBuilder(
+                        valueListenable: widget.chat.workFolders,
+                        builder: (_, folders, _) =>
+                            _tree(selectedRole, selectedId, query, c),
+                      );
+                    final group = _chats[selectedRole]?.matching(query);
+                    if (group == null || group.length == 0) {
+                      return CustomScrollView(
+                        slivers: [
+                          _cloud(selectedRole, query: query, only: true),
+                        ],
+                      );
+                    }
+                    return CustomScrollView(
+                      key: PageStorageKey('history-of-$selectedRole'),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        _cloud(selectedRole, query: query),
+                        if (group.pinned.isNotEmpty)
+                          ..._section('置顶', group.pinned, selectedId, c),
+                        if (group.pinned.isNotEmpty && group.recent.isNotEmpty)
+                          SliverToBoxAdapter(
+                            child: Divider(
+                              height: 21,
+                              thickness: 1,
+                              indent: 20,
+                              endIndent: 20,
+                              color: Color(c.dark ? 0x1affffff : 0x13111112),
+                            ),
+                          ),
+                        if (group.recent.isNotEmpty)
+                          ..._section('最近', group.recent, selectedId, c),
+                        const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              _HistoryDock(
+                search: _search,
+                query: _query,
+                work: workMode,
+                onNew: !workMode ? widget.onNew : () => _start(selectedRole),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -900,555 +834,6 @@ class _HistoryDock extends StatelessWidget {
       ),
     );
   }
-}
-
-class HistoryRoleRail extends StatefulWidget {
-  const HistoryRoleRail({
-    super.key,
-    required this.chat,
-    required this.roles,
-    required this.selected,
-    required this.onRole,
-    required this.onAll,
-    this.storageKey = const PageStorageKey('history-role-rail'),
-  });
-
-  final ChatState chat;
-  final List<ChatRole> roles;
-  final String selected;
-  final ValueChanged<String> onRole;
-  final VoidCallback onAll;
-  final PageStorageKey<String> storageKey;
-
-  @override
-  State<HistoryRoleRail> createState() => _HistoryRoleRailState();
-}
-
-class _HistoryRoleRailState extends State<HistoryRoleRail> {
-  final _rail =
-      <
-        String,
-        ({ChatRole role, bool selected, AvatarShape shape, Widget tile})
-      >{};
-
-  @override
-  void didUpdateWidget(HistoryRoleRail oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.chat, widget.chat)) {
-      _rail.clear();
-    } else if (!identical(oldWidget.roles, widget.roles)) {
-      final names = {for (final role in widget.roles) role.name};
-      _rail.removeWhere((name, _) => !names.contains(name));
-    }
-  }
-
-  Widget _railTile(ChatRole role, bool selected, AvatarShape shape) {
-    final previous = _rail[role.name];
-    if (previous != null &&
-        identical(previous.role, role) &&
-        previous.selected == selected &&
-        previous.shape == shape) {
-      return previous.tile;
-    }
-    // Selection updates keep every other mounted avatar and animation intact.
-    final tile = SizedBox(
-      width: 52,
-      child: _RoleChoice(
-        key: ValueKey(role.name),
-        role: role,
-        photo: widget.chat.rolePhoto(role.name),
-        shape: shape,
-        selected: selected,
-        onTap: () => widget.onRole(role.name),
-      ),
-    );
-    _rail[role.name] = (
-      role: role,
-      selected: selected,
-      shape: shape,
-      tile: tile,
-    );
-    return tile;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = widget.chat.display.value.shape;
-    return SizedBox(
-      height: 76,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: ShaderMask(
-              shaderCallback: (rect) => const LinearGradient(
-                colors: [Colors.white, Colors.white, Colors.transparent],
-                stops: [0, .86, 1],
-              ).createShader(rect),
-              blendMode: BlendMode.dstIn,
-              child: ListView.separated(
-                key: widget.storageKey,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 4, 26, 0),
-                itemCount: widget.roles.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, index) {
-                  final role = widget.roles[index];
-                  return _railTile(role, role.name == widget.selected, shape);
-                },
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 6, right: 12, top: 8),
-            child: _AllRolesButton(onOpen: widget.onAll),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class HistoryRoleDirectory extends StatefulWidget {
-  const HistoryRoleDirectory({
-    super.key,
-    required this.chat,
-    required this.roles,
-    required this.selected,
-    required this.onBack,
-    required this.onRole,
-    this.recordsFor,
-  });
-
-  final ChatState chat;
-  final List<ChatRole> roles;
-  final String selected;
-  final VoidCallback onBack;
-  final ValueChanged<String> onRole;
-  final int Function(String)? recordsFor;
-
-  @override
-  State<HistoryRoleDirectory> createState() => _HistoryRoleDirectoryState();
-}
-
-class _HistoryRoleDirectoryState extends State<HistoryRoleDirectory> {
-  String _query = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final roles = widget.roles;
-    final visible = _query.isEmpty
-        ? roles
-        : roles
-              .where(
-                (role) => '${role.name} ${role.description}'
-                    .toLowerCase()
-                    .contains(_query),
-              )
-              .toList(growable: false);
-    final shape = widget.chat.display.value.shape;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-          child: Row(
-            spacing: 8,
-            children: [
-              RoundAction(
-                'back',
-                '返回记录',
-                widget.onBack,
-                hitSize: 36,
-                iconSize: 20,
-              ),
-              Text(
-                uiLabel(context, '全部角色 ({0})', [roles.length]),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: DesignSearchField(
-            hint: uiLabel(context, '搜索角色名称…'),
-            height: 38,
-            onChanged: (query) =>
-                setState(() => _query = query.trim().toLowerCase()),
-          ),
-        ),
-        Expanded(
-          child: visible.isEmpty
-              ? _HistoryHint(_query.isEmpty ? '暂无角色' : '没有找到匹配角色')
-              : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 10,
-                    mainAxisExtent: 108,
-                  ),
-                  itemCount: visible.length,
-                  itemBuilder: (context, index) {
-                    final role = visible[index];
-                    return _RoleChoice(
-                      key: ValueKey(role.name),
-                      role: role,
-                      photo: widget.chat.rolePhoto(role.name),
-                      shape: shape,
-                      selected: role.name == widget.selected,
-                      large: true,
-                      records: widget.recordsFor?.call(role.name),
-                      onTap: () => widget.onRole(role.name),
-                    );
-                  },
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AllRolesButton extends StatefulWidget {
-  const _AllRolesButton({required this.onOpen});
-
-  final VoidCallback onOpen;
-
-  @override
-  State<_AllRolesButton> createState() => _AllRolesButtonState();
-}
-
-class _AllRolesButtonState extends State<_AllRolesButton> {
-  bool _pressed = false;
-  bool _hovered = false;
-  bool _opening = false;
-
-  Future<void> _open() async {
-    if (_opening) return;
-    if (!context.reducedMotion) {
-      setState(() => _opening = true);
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-    }
-    if (mounted) widget.onOpen();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = !context.reducedMotion;
-    final color = context.foreground;
-    return InkWell(
-      onTap: _open,
-      splashFactory: NoSplash.splashFactory,
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-      onHighlightChanged: (value) => setState(() => _pressed = value),
-      onHover: (value) => setState(() => _hovered = value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            AnimatedScale(
-              scale: motion && _pressed ? .92 : 1,
-              duration: const Duration(milliseconds: 200),
-              curve: const Cubic(.28, 1.35, .44, 1),
-              child: Material(
-                shape: const CircleBorder(),
-                color: context.bubble,
-                child: SizedBox.square(
-                  dimension: 42,
-                  child: Center(
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(
-                        end: motion && (_hovered || _opening) ? 1 : 0,
-                      ),
-                      duration: const Duration(milliseconds: 340),
-                      curve: const Cubic(.26, 1.46, .44, 1),
-                      builder: (context, value, _) => CustomPaint(
-                        size: const Size.square(18),
-                        painter: _GridGlyph(value, color),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Text(
-              uiLabel(context, '全部'),
-              style: TextStyle(
-                fontSize: 11.5,
-                height: 1,
-                color: context.secondaryText,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GridGlyph extends CustomPainter {
-  const _GridGlyph(this.bloom, this.color);
-  final double bloom;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24);
-    for (var i = 0; i < 4; i++) {
-      final right = i.isOdd, bottom = i >= 2;
-      final center = Offset(
-        (right ? 16.5 : 7.5) + (right ? 1 : -1) * bloom * 1.5,
-        (bottom ? 16.5 : 7.5) + (bottom ? 1 : -1) * bloom * 1.5,
-      );
-      final size = 6.6 * (1 + .08 * bloom);
-      final paint = Paint()
-        ..color = color.withValues(alpha: i == 0 || i == 3 ? .92 : .42);
-      if (i == 2) {
-        canvas.drawCircle(center, size / 2, paint);
-      } else {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: center, width: size, height: size),
-            const Radius.circular(2.2),
-          ),
-          paint,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GridGlyph old) =>
-      old.bloom != bloom || old.color != color;
-}
-
-class _RoleChoice extends StatefulWidget {
-  const _RoleChoice({
-    super.key,
-    required this.role,
-    required this.photo,
-    required this.shape,
-    required this.selected,
-    required this.onTap,
-    this.records,
-    this.large = false,
-  });
-  final ChatRole role;
-  final ValueListenable<RolePhoto?> photo;
-  final AvatarShape shape;
-  final bool selected, large;
-  final VoidCallback onTap;
-  final int? records;
-
-  @override
-  State<_RoleChoice> createState() => _RoleChoiceState();
-}
-
-class _RoleChoiceState extends State<_RoleChoice>
-    with SingleTickerProviderStateMixin {
-  late final _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 440),
-    value: 1,
-  );
-
-  @override
-  void didUpdateWidget(_RoleChoice oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selected && !oldWidget.selected && !context.reducedMotion) {
-      _motion.forward(from: 0);
-      if (!widget.large) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && widget.selected) {
-            unawaited(
-              Scrollable.ensureVisible(
-                context,
-                duration: const Duration(milliseconds: 240),
-                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-              ),
-            );
-          }
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final large = widget.large;
-    final selected = widget.selected;
-    final color = context.foreground;
-    final role = widget.role;
-    final ring = switch (role.image) {
-      'ai-miku-avatar.jpg' => (
-        const Color(0xff34c6be),
-        const Color(0xff7de0f2),
-      ),
-      'char-bailu.jpg' => (const Color(0xffb4a89d), const Color(0xffdfd5cb)),
-      'char-xiyue.jpg' => (const Color(0xff7a8cf8), const Color(0xffbda7ff)),
-      'char-tangtang.jpg' => (const Color(0xffef8bc6), const Color(0xffc69eff)),
-      'char-xingye.jpg' => (const Color(0xff5884f7), const Color(0xff96b7ff)),
-      'char-qixia.jpg' => (const Color(0xff83a0ca), const Color(0xffc0d4ee)),
-      _ => (const Color(0xff4c82f7), const Color(0xff8cb4ff)),
-    };
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        onTap: widget.onTap,
-        borderRadius: BorderRadius.circular(16),
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        child: Column(
-          spacing: 5,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox.square(
-              dimension: large ? 64 : 48,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  if (selected)
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _AvatarRing(_motion, ring, widget.shape),
-                      ),
-                    ),
-                  AnimatedBuilder(
-                    animation: _motion,
-                    child: RoleAvatar(
-                      name: role.name,
-                      image: role.image,
-                      photo: widget.photo,
-                      size: large ? 56 : 41,
-                      shape: widget.shape,
-                    ),
-                    builder: (context, child) {
-                      final t = _motion.value;
-                      final scale = t < .48
-                          ? .90 + t / .48 * .16
-                          : 1.06 - (t - .48) / .52 * .06;
-                      return Transform.scale(
-                        scale: selected
-                            ? scale
-                            : large
-                            ? 1
-                            : .95,
-                        child: Opacity(
-                          opacity: selected || large ? 1 : .62,
-                          child: child,
-                        ),
-                      );
-                    },
-                  ),
-                  if (large && selected)
-                    Positioned(
-                      right: 2,
-                      bottom: 2,
-                      child: Container(
-                        width: 19,
-                        height: 19,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: ring.$1,
-                          border: Border.all(color: context.drawer, width: 2),
-                        ),
-                        child: Center(
-                          child: RpIcon(
-                            'check',
-                            color: context.background,
-                            size: 10,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Text(
-              role.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: large ? 13 : 11.5,
-                height: 1,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected || large ? color : context.secondaryText,
-              ),
-            ),
-            if (widget.records case final records?)
-              Text(
-                uiLabel(context, '{0} 条记录', [records]),
-                style: TextStyle(
-                  fontSize: 11,
-                  height: 1,
-                  color: context.subtle,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AvatarRing extends CustomPainter {
-  _AvatarRing(this.motion, this.colors, this.shape) : super(repaint: motion);
-  final Animation<double> motion;
-  final (Color, Color) colors;
-  final AvatarShape shape;
-  Size? _size;
-  late Path _path;
-  late PathMetric _metric;
-  final _paint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 1.85
-    ..strokeCap = StrokeCap.round;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (_size != size) {
-      _size = size;
-      final rect = (Offset.zero & size).deflate(1.3);
-      final radius =
-          rect.width *
-          switch (shape) {
-            AvatarShape.circle => .5,
-            AvatarShape.rounded => .28,
-            AvatarShape.square => .14,
-          };
-      _path = Path()
-        ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
-      _metric = _path.computeMetrics().first;
-      _paint.shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [colors.$1, colors.$2],
-      ).createShader(rect);
-    }
-    if (motion.isCompleted) {
-      canvas.drawPath(_path, _paint);
-      return;
-    }
-    final value = const Cubic(.22, 1, .36, 1).transform(motion.value);
-    final length = _metric.length;
-    final start = length * (1 - value) * .135;
-    canvas.drawPath(_metric.extractPath(start, start + length * value), _paint);
-  }
-
-  @override
-  bool shouldRepaint(_AvatarRing old) =>
-      old.motion != motion || old.shape != shape || old.colors != colors;
 }
 
 class _HistoryItem extends StatefulWidget {

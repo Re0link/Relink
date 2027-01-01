@@ -150,6 +150,7 @@ void main() {
       addTearDown(scroll.dispose);
       final picks = <String>[];
       var reads = 0;
+      var calls = 0;
       var toolbox = 0;
       var models = 0;
       const builtins = [
@@ -209,6 +210,7 @@ void main() {
                     open: open,
                     onPick: (source, _) => picks.add(source),
                     onToolbox: (_) => toolbox++,
+                    onCall: () => calls++,
                     loadCards: () async => [
                       ...builtins,
                       if (++reads > 1)
@@ -301,6 +303,9 @@ void main() {
           lessThan(closedTranscript.height),
         );
       }
+      await tester.tap(find.text('语音通话'));
+      await tester.pump();
+      expect(calls, 1);
       await tester.tap(find.text('拍摄'));
       {
         final dock = find.byKey(const ValueKey('composer-tray-background'));
@@ -647,9 +652,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  for (final embedded in [false, true]) {
+  for (final dark in [false, true]) {
     testWidgets(
-      'mist bar keeps the plus on the left and reveals the model beside voice during IME (embedded $embedded)',
+      'mist bar keeps the plus on the left and reveals the model beside voice during IME (dark $dark)',
       (tester) async {
         const keyboard = MethodChannel('app.rp.preview/keyboard');
         final messenger = tester.binding.defaultBinaryMessenger;
@@ -670,9 +675,9 @@ void main() {
         addTearDown(chat.dispose);
         await tester.pumpWidget(
           MaterialApp(
-            theme: embedded ? ThemeData.dark() : ThemeData.light(),
+            theme: dark ? ThemeData.dark() : ThemeData.light(),
             home: Scaffold(
-              resizeToAvoidBottomInset: embedded,
+              resizeToAvoidBottomInset: false,
               body: Column(
                 children: [
                   const Spacer(),
@@ -682,9 +687,7 @@ void main() {
                           builtInBeauty[BeautyPart.composer]!['']!,
                     },
                     child: Composer(
-                      embedded: embedded,
                       contextMeter: nodes.contextMeter,
-                      textHeightExcludesKeyboard: embedded,
                       draft: draft,
                       focus: focus,
                       chat: chat,
@@ -707,19 +710,17 @@ void main() {
         expect(field.decoration!.hintStyle!.fontSize, 16);
         expect(tester.getCenter(editor).dy, tester.getCenter(panel).dy);
         expect(tester.getSize(panel), const Size(332, 52));
-        if (!embedded) {
-          for (final bottom in [0.0, 22.0, 34.0, 0.0]) {
-            tester.view.viewPadding = FakeViewPadding(bottom: bottom);
-            await tester.pump();
-            expect(
-              720 - tester.getRect(panel).bottom,
-              bottom > 28 ? bottom : 28,
-            );
-          }
+        for (final bottom in [0.0, 22.0, 34.0, 0.0]) {
+          tester.view.viewPadding = FakeViewPadding(bottom: bottom);
+          await tester.pump();
+          expect(
+            720 - tester.getRect(panel).bottom,
+            bottom > 28 ? bottom : 28,
+          );
         }
         expect(
           tester.widget<MistSurface>(panel).color,
-          Color(embedded ? 0xff222327 : 0xfff1f2f4),
+          Color(dark ? 0xff222327 : 0xfff1f2f4),
         );
         expect(find.bySemanticsLabel('选择模型和推理强度'), findsNothing);
         final attach = find.byWidgetPredicate(
@@ -740,7 +741,7 @@ void main() {
           (tester.widget<AnimatedContainer>(attachmentFace).decoration
                   as BoxDecoration)
               .color,
-          Color(embedded ? 0xff2c2d33 : 0xffe7e9ec),
+          Color(dark ? 0xff2c2d33 : 0xffe7e9ec),
         );
         expect(tester.getSize(attach), const Size.square(36));
         await tap.up();
@@ -875,7 +876,7 @@ void main() {
         expect(draft.selection, selection);
         expect(focus.hasFocus, isTrue);
         expect(tester.getSize(panel).height, 52);
-        if (!embedded) expect(720 - tester.getRect(panel).bottom, 28);
+        expect(720 - tester.getRect(panel).bottom, 28);
         expect(find.bySemanticsLabel('选择模型和推理强度'), findsNothing);
         for (final text in ['', '第一行\n第二行\n第三行']) {
           tester.view.viewInsets = const FakeViewPadding(bottom: 280);

@@ -85,37 +85,6 @@ class _ConversationVoiceOwner extends InheritedWidget {
       oldWidget.playback != playback;
 }
 
-class VoiceOutputPicker extends StatelessWidget {
-  const VoiceOutputPicker({
-    super.key,
-    required this.settings,
-    required this.selected,
-    required this.label,
-    this.role = false,
-    required this.onChanged,
-  });
-  final VoiceOutputSettings settings;
-  final String selected, label;
-  final bool role;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    const disabled = '';
-    final entries = <String, String>{
-      disabled: role ? '未选择' : '关闭',
-      if (role) VoiceOutputSettings.deepSeekId: 'DeepSeek',
-      for (final provider in settings.profiles) provider.id: provider.name,
-    };
-    return VoiceDropdown<String>(
-      label: uiLabel(context, label),
-      value: entries.containsKey(selected) ? selected : disabled,
-      choices: entries,
-      onChanged: onChanged,
-    );
-  }
-}
-
 class VoiceDropdown<T extends Object> extends StatefulWidget {
   const VoiceDropdown({
     super.key,

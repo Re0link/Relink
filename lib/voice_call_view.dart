@@ -5,37 +5,6 @@ const _white = Color(0xffffffff);
 String _time(int seconds) =>
     '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
 
-class VoiceCallStamp extends StatelessWidget {
-  const VoiceCallStamp(this.seconds, {this.companion = false, super.key});
-  final List<int> seconds;
-  final bool companion;
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final value in seconds)
-        Padding(
-          padding: companion
-              ? const EdgeInsets.only(top: companionMessageGap)
-              : const EdgeInsets.symmetric(vertical: 8),
-          child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: [
-                mistIcon('phone', 14, context.secondaryText),
-                Text(
-                  uiLabel(context, '语音通话 {0}', [_time(value)]),
-                  style: TextStyle(fontSize: 12, color: context.secondaryText),
-                ),
-              ],
-            ),
-          ),
-        ),
-    ],
-  );
-}
-
 class _InlineControls extends StatelessWidget {
   const _InlineControls(this.call);
   final _Call call;

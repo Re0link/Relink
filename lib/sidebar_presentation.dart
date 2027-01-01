@@ -23,7 +23,6 @@ class PushSidebar extends StatefulWidget {
     required this.child,
     this.canOpen,
     this.onOpen,
-    this.onBack,
     this.width = 276,
     this.radius = 44,
     this.overlap = 2,
@@ -31,7 +30,7 @@ class PushSidebar extends StatefulWidget {
   final Widget Function(VoidCallback close, ValueChanged<VoidCallback> leave)
   panel;
   final Widget child;
-  final bool Function()? canOpen, onBack;
+  final bool Function()? canOpen;
   final VoidCallback? onOpen;
   final double width, radius, overlap;
   static void open(BuildContext context) =>
@@ -152,9 +151,6 @@ class PushSidebarState extends State<PushSidebar>
   }
 
   void close() => settle(false);
-  void back() {
-    if (widget.onBack?.call() != true) close();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -204,11 +200,11 @@ class PushSidebarState extends State<PushSidebar>
     return PopScope(
       canPop: !active,
       onPopInvokedWithResult: (did, _) {
-        if (!did && active) back();
+        if (!did && active) close();
       },
       child: CallbackShortcuts(
         bindings: {
-          if (active) const SingleActivator(LogicalKeyboardKey.escape): back,
+          if (active) const SingleActivator(LogicalKeyboardKey.escape): close,
         },
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,

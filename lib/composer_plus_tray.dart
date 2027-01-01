@@ -9,7 +9,6 @@ import 'composer_plus_icons.dart';
 import 'chat_mist.dart';
 import 'companion_chrome.dart';
 import 'controls.dart';
-import 'design_widgets.dart' show designNotice;
 import 'library_chrome.dart';
 import 'rich_message.dart';
 import 'rich_message_html.dart';
@@ -20,7 +19,7 @@ class ComposerPlusActions {
     this.onPick,
     this.onToolbox,
     this.onCommands,
-    this.onCall,
+    required this.onCall,
     this.loadCards,
     this.sendCard,
   });
@@ -28,7 +27,7 @@ class ComposerPlusActions {
   final ValueNotifier<bool> open;
   final void Function(String source, bool restoreFocus)? onPick;
   final ValueChanged<bool>? onToolbox;
-  final VoidCallback? onCall;
+  final VoidCallback onCall;
   final void Function(ChatModelAnchor anchor, bool restoreFocus)? onCommands;
   final Future<List<RichTemplate>> Function()? loadCards;
   final bool Function(RichTemplate, String, String, String?)? sendCard;
@@ -238,7 +237,7 @@ class _TrayContent extends StatefulWidget {
   final _TrayColors colors;
   final ValueChanged<String>? pick;
   final VoidCallback? commands;
-  final VoidCallback? call;
+  final VoidCallback call;
   final VoidCallback? toolbox;
   final Future<List<RichTemplate>> Function()? loadCards;
   final bool Function(RichTemplate, String, String, String?) sendCard;
@@ -311,11 +310,7 @@ class _TrayContentState extends State<_TrayContent> {
           (label, icon, () => pick(source)),
       if (widget.toolbox case final toolbox? when widget.commands != null)
         ('工具箱', ComposerPlusIcon.toolbox, toolbox),
-      (
-        '语音通话',
-        ComposerPlusIcon.call,
-        widget.call ?? () => designNotice(context, '语音通话暂未开放'),
-      ),
+      ('语音通话', ComposerPlusIcon.call, widget.call),
       if (widget.toolbox case final toolbox? when widget.commands == null)
         ('工具箱', ComposerPlusIcon.toolbox, toolbox),
       for (final card in _cards)

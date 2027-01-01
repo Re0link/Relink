@@ -23,7 +23,6 @@ import 'role_photo.dart';
 import 'voice_account.dart';
 import 'voice_output.dart';
 import 'voice_output_widgets.dart';
-import 'workspace_picker.dart';
 
 part 'role_profile_options.dart';
 part 'role_profile_voice.dart';

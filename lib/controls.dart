@@ -298,7 +298,7 @@ BoxDecoration controlSurface(bool dark) => dark
         boxShadow: [],
       );
 
-enum RoundStyle { inline, floating, group, primary, reply, lobby, composer }
+enum RoundStyle { inline, floating, primary, reply, lobby, composer }
 
 class RoundAction extends StatefulWidget {
   const RoundAction(
@@ -380,7 +380,7 @@ class _RoundActionState extends State<RoundAction>
     final disc =
         widget.discSize ??
         switch (widget.style) {
-          RoundStyle.floating || RoundStyle.group => 44.0,
+          RoundStyle.floating => 44.0,
           RoundStyle.inline || RoundStyle.composer => 36.0,
           RoundStyle.primary => 32.0,
           RoundStyle.reply => 28.0,
@@ -395,8 +395,6 @@ class _RoundActionState extends State<RoundAction>
             : highlighted
             ? (dark ? RelinkDarkColors.control : context.highlight)
             : controlSurface(dark).color!,
-      RoundStyle.group when dark =>
-        highlighted ? RelinkDarkColors.control : Colors.transparent,
       RoundStyle.composer =>
         pressed && pressDisc ? widget.activeFill! : Colors.transparent,
       RoundStyle.lobby =>

@@ -553,16 +553,6 @@ class _VoiceWaveform extends CustomPainter {
       old.remaining != remaining;
 }
 
-Future<bool> showPageVoiceMenu(
-  BuildContext context,
-  Rect bounds,
-  VoiceMessage message,
-  VoiceOutput output,
-) async {
-  await _voiceMenu(context, bounds, message, output);
-  return output.expandedClips.contains(message.clip);
-}
-
 Future<MessageMenuAction?> _voiceMenu(
   BuildContext context,
   Rect bounds,

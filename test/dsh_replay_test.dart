@@ -1106,7 +1106,7 @@ void main() {
       expect(tester.getCenter(find.text('看一看')).dy, y);
     });
   }
-  testWidgets('mini phone limits DSH preview to the latest input group', (
+  testWidgets('DSH shows both input groups on first open', (
     tester,
   ) async {
     final chat = DshChat(_UnusedRemote(), 'preview');
@@ -1134,17 +1134,11 @@ void main() {
         ],
       },
     });
-    Widget host({required bool latestOnly}) => ProviderScope(
-      child: MaterialApp(
-        home: Scaffold(
-          body: DshTimeline(chat: chat, latestOnly: latestOnly),
-        ),
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(home: Scaffold(body: DshTimeline(chat: chat))),
       ),
     );
-    await tester.pumpWidget(host(latestOnly: true));
-    expect(find.text('最新的问题'), findsOneWidget);
-    expect(find.text('较早的问题'), findsNothing);
-    await tester.pumpWidget(host(latestOnly: false));
     expect(find.text('较早的问题'), findsOneWidget);
     expect(find.text('最新的问题'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());

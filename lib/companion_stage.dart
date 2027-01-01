@@ -25,7 +25,6 @@ class _CompanionStage extends StatefulWidget {
     required this.history,
     super.key,
     this.standalone = false,
-    this.preview = false,
     this.draft,
     this.onSaved,
     this.onChat,
@@ -42,7 +41,7 @@ class _CompanionStage extends StatefulWidget {
   final String? conversationId;
   final VoidCallback history, dismissInput;
   final void Function(BuildContext) menu;
-  final bool standalone, preview;
+  final bool standalone;
   final RoleDraft? draft;
   final ValueChanged<String> onPortrait;
   ValueListenable<RolePhoto?> get photo =>
@@ -98,7 +97,7 @@ class _CompanionStageState extends State<_CompanionStage>
 
   void _bindPhone() {
     _phone?.dispose();
-    _phone = widget.standalone || widget.preview
+    _phone = widget.standalone
         ? null
         : PhonePreviewAccess(widget.chat, widget.role.name);
   }
@@ -130,7 +129,6 @@ class _CompanionStageState extends State<_CompanionStage>
     super.didUpdateWidget(old);
     if (widget.chat != old.chat ||
         widget.role.name != old.role.name ||
-        widget.preview != old.preview ||
         widget.standalone != old.standalone) {
       _bindPhone();
     }

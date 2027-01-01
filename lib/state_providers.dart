@@ -125,16 +125,6 @@ final messageEntriesProvider = Provider.autoDispose.family((
   return chat.inboxEntries(ref.watch(_inboxStarters(chat)));
 }, name: 'messageEntries');
 
-final roleDirectoryProvider = Provider.autoDispose.family((
-  ref,
-  ChatState chat,
-) {
-  ref.watch(savedRolesProvider(chat));
-  ref.watch(conversationsProvider(chat));
-  ref.watch(roleGroupsProvider(chat));
-  return chat.roles;
-}, name: 'roleDirectory');
-
 final roleConversationProvider = Provider.autoDispose.family((
   ref,
   (ChatState, String) key,
