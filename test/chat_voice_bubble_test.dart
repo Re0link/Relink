@@ -707,8 +707,13 @@ void main() {
       final a = tester.getCenter(icons.at(0)),
           b = tester.getCenter(icons.at(1)),
           c = tester.getCenter(icons.at(2));
-      expect(tester.widget<RpIcon>(icons.at(1)).name, 'retry');
-      expect(tester.widget<RpIcon>(icons.at(3)).name, 'more_h_wide');
+      expect(tester.widgetList<RpIcon>(icons).map((w) => (w.name, w.size)), [
+        ('reply_copy', 16.0),
+        ('reply_retry', 16.5),
+        ('reply_read_aloud', 17.0),
+        ('reply_more', 16.0),
+      ]);
+      expect(b - a, const Offset(34, 0));
       expect(tester.getCenter(icons.at(3)) - c, b - a);
       expect(c - b, b - a);
       expect(c.dy, a.dy);

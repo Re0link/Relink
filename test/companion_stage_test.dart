@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:relink/lobby.dart' show Lobby;
 import 'package:relink/glass_dock.dart' show GlassDock;
 import 'package:relink/role_catalog.dart';
+import 'package:relink/role_profile.dart';
 import 'package:relink/spaces.dart';
 import 'package:relink/portrait_actions.dart';
 import 'package:relink/role_photo.dart';
@@ -1363,6 +1364,128 @@ void main() {
       expect(players.active, isEmpty);
     },
   );
+
+  testWidgets(
+    'role profile keeps the live chat caption through opening, tool changes and completion',
+    (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('app.rp.preview/keyboard'),
+        (_) async => null,
+      );
+      tester.platformDispatcher.defaultRouteNameTestValue = '/chat';
+      addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+      final chat = _PortraitChat();
+      addTearDown(chat.dispose);
+      await tester.pumpWidget(RelinkApp(chat: chat, version: 'test'));
+      await tester.pumpAndSettle();
+      chat.begin();
+      chat.step('tool-call', tool: 'web_search', open: true);
+      await tester.pump();
+      final search = find.text('正在查找资料');
+      final caption = tester.element(search);
+      await tester.tap(find.bySemanticsLabel('打开角色页'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 490));
+      expect(find.bySemanticsLabel('关闭角色页'), findsOneWidget);
+      expect(tester.element(search), same(caption));
+      expect(find.text('在线'), findsNothing);
+      final body = tester.element(find.text('开场白').first);
+      final bodyRender = body.renderObject!;
+      final bodyId = bodyRender.toStringShort();
+      final oldBuild = debugOnRebuildDirtyWidget,
+          oldPaint = debugOnProfilePaint;
+      final oldLayout = debugPrintLayouts, log = debugPrint;
+      var rebuilds = 0, layouts = 0, paints = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (element == caption || element == body) rebuilds++;
+      };
+      debugOnProfilePaint = (render) {
+        if (identical(render, bodyRender)) paints++;
+      };
+      debugPrintLayouts = true;
+      debugPrint = (message, {wrapWidth}) {
+        if (message?.startsWith('Laying out') == true &&
+            message!.contains(bodyId)) {
+          layouts++;
+        }
+      };
+      try {
+        for (var i = 0; i < 12; i++) {
+          chat.step('tool-call', tool: 'web_search', open: true);
+          await tester.pump(const Duration(milliseconds: 12));
+        }
+      } finally {
+        debugOnRebuildDirtyWidget = oldBuild;
+        debugOnProfilePaint = oldPaint;
+        debugPrintLayouts = oldLayout;
+        debugPrint = log;
+      }
+      expect(tester.element(search), same(caption));
+      expect(tester.element(find.text('开场白').first), same(body));
+      expect((rebuilds, layouts, paints), (0, 0, 0));
+      chat.step('tool-call', tool: 'memory_read', open: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 560));
+      expect(find.text('正在查阅记忆'), findsOneWidget);
+      chat.history.review.value = {'kind': 'approval', 'id': 'check'};
+      await tester.pump();
+      expect(find.text('等待批准'), findsOneWidget);
+      chat.history.review.value = null;
+      chat.step('assistant-step', text: '回复', open: true, answer: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1050));
+      expect(find.text('正在回复'), findsOneWidget);
+      chat.step('');
+      chat.finish();
+      chat.history.runningSubagents.value = 1;
+      await tester.pump();
+      expect(find.text('1 个子智能体工作中'), findsOneWidget);
+      chat.history.runningSubagents.value = 0;
+      await tester.pump();
+      expect(find.text('在线'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('关闭角色页'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('在线'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('standalone role profile follows only its own conversation', (
+    tester,
+  ) async {
+    final chat = _PortraitChat(
+      roles: '[{"name":"测试","description":""},{"name":"另一位","description":""}]',
+    );
+    addTearDown(chat.dispose);
+    Future<void> open(String name) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoleProfile(chat, key: ValueKey(name), role: chat.role(name)),
+        ),
+      );
+      await tester.pump();
+    }
+
+    chat.begin();
+    chat.step('tool-call', tool: 'web_search', open: true);
+    await open('另一位');
+    expect(find.text('在线'), findsOneWidget);
+    expect(find.text('正在查找资料'), findsNothing);
+    await open('测试');
+    expect(find.text('正在查找资料'), findsOneWidget);
+    chat.step('');
+    chat.finish();
+    await tester.pump();
+    expect(find.text('在线'), findsOneWidget);
+    chat.queue(true);
+    await tester.pump();
+    expect(find.text('正在思考'), findsOneWidget);
+    chat.queue(false);
+    await tester.pump();
+    expect(find.text('在线'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'idle portrait tracks delegation and immediately prioritizes approval',

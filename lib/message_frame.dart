@@ -92,23 +92,31 @@ class MessageReplyActions extends StatelessWidget {
   final VoidCallback? copy, retry;
   final Widget? voice;
 
+  static const copyIcon = ('reply_copy', 16.0);
+  static const retryIcon = ('reply_retry', 16.5);
+  static const readIcon = ('reply_read_aloud', 17.0);
+  static const moreIcon = ('reply_more', 16.0);
+
+  static Color iconTint(BuildContext context) {
+    if (WallpaperMist.of(context)) return context.foreground;
+    return context.dark ? const Color(0xffacaeb4) : const Color(0xff86888d);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tint = WallpaperMist.of(context)
-        ? context.foreground
-        : context.secondaryText;
+    final tint = iconTint(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        button(tint, 'copy', isSticker ? '复制图片' : '复制回复', copy),
+        button(tint, copyIcon, isSticker ? '复制图片' : '复制回复', copy),
         // Cached replies paint before the session attaches. Keep the same slots
         // and hit boxes when the callbacks arrive, without a second history pass.
-        button(tint, 'retry', '重新生成', opening || busy ? null : retry),
+        button(tint, retryIcon, '重新生成', opening || busy ? null : retry),
         ?voice,
         Builder(
           builder: (context) => button(
             tint,
-            'more_h_wide',
+            moreIcon,
             '更多消息操作',
             reply == null || busy && reply!.readUsage == null
                 ? null
@@ -121,18 +129,18 @@ class MessageReplyActions extends StatelessWidget {
 
   static Widget button(
     Color tint,
-    String icon,
+    (String, double) icon,
     String label,
     VoidCallback? action, {
     Widget Function(bool, Color)? glyphBuilder,
   }) => RoundAction(
-    icon,
+    icon.$1,
     label,
     action,
     glyphBuilder: glyphBuilder,
     style: RoundStyle.reply,
     hitSize: 34,
-    iconSize: 16,
+    iconSize: icon.$2,
     tint: action == null ? tint.withValues(alpha: tint.a * .38) : tint,
   );
 }

@@ -13,8 +13,7 @@ class _DetailWeb extends StatefulWidget {
     this.art,
     this.actions = const {},
     this.form,
-    this.bundle,
-    this.remote,
+    this.management,
   });
   final String id, title, description;
   final String? art;
@@ -22,8 +21,7 @@ class _DetailWeb extends StatefulWidget {
   final _ToggleDetail? toggle;
   final Map<String, Future<void> Function()> actions;
   final _BuiltinPageState? form;
-  final _PluginBundle? bundle;
-  final DshRemote? remote;
+  final _PluginManagement? management;
   @override
   State<_DetailWeb> createState() => _DetailWebState();
 }
@@ -68,13 +66,23 @@ class _DetailWebState extends State<_DetailWeb> {
       return null;
     }
     if (busy || !mounted) throw StateError('busy');
+    final management = widget.management;
+    if (method == 'checkCompatibility' && management?.bundle.conflict != null) {
+      final lang = AppLanguage.of(context);
+      final message = await management!.check(retry: args['retry'] == true);
+      return {
+        if (message != null) 'message': lang.text(message),
+        if (management.nextVersion case final version?)
+          'update': lang.text('更新至 v{0}', [version]),
+      };
+    }
     busy = true;
     try {
       switch (method) {
         case 'ready':
           final lang = AppLanguage.of(context);
           final dark = context.dark;
-          final bundle = widget.bundle;
+          final bundle = widget.management?.bundle;
           final art = widget.art;
           final toggle = widget.toggle;
           enabled = toggle == null ? bundle?.enabled : await toggle(null);
@@ -95,6 +103,11 @@ class _DetailWebState extends State<_DetailWeb> {
                 ? (art == null ? null : '0.4.0-rc.2')
                 : bundle.version,
             'components': bundle?.components,
+            if (bundle?.conflict != null) ...{
+              'conflict': bundle!.conflict,
+              'updatable': bundle.updatable,
+              'removable': bundle.removable,
+            },
             'experimental': bundle?.experimental ?? (art != null),
             'enabled': enabled,
             'editable': toggle != null,
@@ -120,6 +133,16 @@ class _DetailWebState extends State<_DetailWeb> {
                 '暂无设置',
                 '管理语音包',
                 '内置',
+                if (bundle?.conflict != null) ...[
+                  '异常',
+                  '插件与当前 DSH 版本不兼容',
+                  '查看详情',
+                  '收起详情',
+                  '已停止加载此插件。请更新或重新安装兼容版本。',
+                  '检查更新',
+                  '正在检查更新',
+                  '卸载',
+                ],
               ])
                 k: lang.text(k),
             },
@@ -128,6 +151,23 @@ class _DetailWebState extends State<_DetailWeb> {
         case 'failed':
           setState(() => failed = true);
           return null;
+        case 'upgrade':
+        case 'uninstall':
+          if (management == null || management.bundle.conflict == null) {
+            throw StateError('unavailable');
+          }
+          final remove = method == 'uninstall';
+          final lang = AppLanguage.of(context);
+          if (remove && !await confirmRelink(
+            context,
+            title: '卸载插件',
+            detail: management.bundle.name,
+            action: '卸载',
+            destructive: true,
+          )) return null;
+          if (!mounted) return null;
+          final message = await management.apply(context, remove: remove);
+          return message == null ? null : lang.text(message);
         case 'toggle':
           final change = widget.toggle;
           if (change == null || enabled == null)
@@ -137,10 +177,10 @@ class _DetailWebState extends State<_DetailWeb> {
           await widget.actions.values.elementAt(args['index'] as int)();
           return null;
         case 'settings':
-          if (enabled != true || widget.bundle?.hasWebSettings != true)
+          if (enabled != true || widget.management?.bundle.hasWebSettings != true)
             throw StateError('disabled');
-          final remote = widget.remote!;
-          final name = widget.bundle!.name;
+          final remote = widget.management!.remote;
+          final name = widget.management!.bundle.name;
           final result = await remote.pluginSettingsPage(name, 'page', {
             'locale': AppLanguage.of(context).name,
             'dark': context.dark,

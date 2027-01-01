@@ -42,6 +42,7 @@ part 'plugin_catalog.dart';
 part 'plugin_builtins.dart';
 part 'phone_control.dart';
 part 'plugin_forms.dart';
+part 'plugin_compatibility.dart';
 part 'plugin_details.dart';
 part 'plugin_connectors.dart';
 

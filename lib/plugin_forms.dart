@@ -582,14 +582,10 @@ class _PluginInstallSheetState extends State<_PluginInstallSheet> {
 
 class _PluginDetailsSheet extends StatefulWidget {
   const _PluginDetailsSheet({
-    required this.bundle,
-    required this.remote,
-    required this.onChange,
+    required this.management,
     required this.hasAccount,
   });
-  final _PluginBundle bundle;
-  final DshRemote remote;
-  final Future<void> Function() onChange;
+  final _PluginManagement management;
   final bool hasAccount;
 
   @override
@@ -597,77 +593,44 @@ class _PluginDetailsSheet extends StatefulWidget {
 }
 
 class _PluginDetailsSheetState extends State<_PluginDetailsSheet> {
-  bool _busy = false;
+  bool _busy = false, _checking = false;
   bool _confirmRemoval = false;
-  String? _nextVersion, _registry, _status;
+  String? _status;
 
-  Future<void> _check() async {
-    setState(() {
-      _busy = true;
-      _status = null;
-    });
-    try {
-      final result = await widget.remote.pluginBundleVersions(
-        widget.bundle.name,
-      );
-      if (!mounted) return;
-      final versions = (result['versions'] as List? ?? const [])
-          .whereType<Map>();
-      final usable = versions
-          .where(
-            (version) =>
-                version['bundle'] == true &&
-                version['prerelease'] != true &&
-                version['deprecated'] == null &&
-                version['incompatible'] == null,
-          )
-          .firstOrNull;
-      setState(() {
-        _registry = result['registry'] as String?;
-        _nextVersion = usable?['version'] as String?;
-        _status = switch (result['status']) {
-          'listed' => _nextVersion == null ? '没有可用的新版本' : null,
-          _ when result['problem'] == 'not-updatable' => '这个插件没有可查询的安装源',
-          _ => '无法检查更新',
-        };
-      });
-    } on Exception catch (error) {
-      if (mounted) setState(() => _status = _pluginError(error, '无法检查更新'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+  @override
+  void initState() {
+    super.initState();
+    final bundle = widget.management.bundle;
+    if (bundle.conflict != null && bundle.updatable) {
+      _checking = true;
+      unawaited(_check());
     }
   }
 
-  Future<void> _remove() => _apply(
-    () => widget.remote.removePluginBundle(widget.bundle.name),
-    '插件已卸载',
-  );
+  Future<void> _check({bool retry = false}) async {
+    if (retry) {
+      setState(() {
+        _checking = true;
+        _status = null;
+      });
+    }
+    final message = await widget.management.check(retry: retry);
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      if (!_busy) _status = message;
+    });
+  }
 
-  Future<void> _apply(
-    Future<Map<String, Object?>> Function() perform,
-    String success,
-  ) async {
+  Future<void> _apply({required bool remove}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _status = null;
     });
     try {
-      final result = await perform();
-      if (!mounted) return;
-      await widget.onChange();
-      if (!mounted) return;
-      final message = _pluginChangeMessage(result);
-      if (result['application'] == 'applied' ||
-          result['application'] == 'restart-required') {
-        Navigator.pop(context);
-        designNotice(context, message ?? success);
-      } else {
-        setState(() => _status = message);
-      }
-    } on Exception catch (error) {
-      if (mounted) setState(() => _status = _pluginError(error, 'DSH 未能完成操作'));
-      if (mounted) await widget.onChange();
+      final message = await widget.management.apply(context, remove: remove);
+      if (mounted) setState(() => _status = message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -675,35 +638,35 @@ class _PluginDetailsSheetState extends State<_PluginDetailsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bundle = widget.bundle;
+    final bundle = widget.management.bundle;
+    final version = widget.management.nextVersion;
     final c = LibraryColors(context);
     final children = <Widget>[
       if (bundle.description.isNotEmpty)
         Text(bundle.description, style: c.text(13.5, FontWeight.w400, c.muted)),
       _detail('包名', bundle.name),
       if (bundle.version case final version?) _detail('版本', 'v$version'),
-      if (bundle.failed) _detail('状态', '启动失败'),
+      if (bundle.conflict case final detail?)
+        _ConflictNotice(detail)
+      else if (bundle.failed)
+        _detail('状态', '启动失败'),
       if (bundle.enabled && !bundle.failed && widget.hasAccount)
-        _ConnectorAccount(remote: widget.remote, bundleName: bundle.name),
+        _ConnectorAccount(remote: widget.management.remote, bundleName: bundle.name),
       if (_status case final status?)
         Text(uiLabel(context, status), style: c.text(13, FontWeight.w400, c.muted)),
       if (bundle.updatable && !_confirmRemoval)
         _PluginButton(
-          _nextVersion == null ? '检查更新' : '更新至 v$_nextVersion',
-          primary: _nextVersion != null,
-          onTap: _busy
+          _checking
+              ? '正在检查更新'
+              : version == null
+              ? '检查更新'
+              : uiLabel(context, '更新至 v{0}', [version]),
+          primary: version != null,
+          onTap: _busy || _checking
               ? null
-              : switch (_nextVersion) {
-                  null => _check,
-                  final version => () => _apply(
-                    () => widget.remote.updatePluginBundle(
-                      bundle.name,
-                      version,
-                      registry: _registry,
-                    ),
-                    '插件已更新',
-                  ),
-                },
+              : version == null
+              ? () => _check(retry: true)
+              : () => _apply(remove: false),
         ),
       if (_confirmRemoval)
         Row(
@@ -721,7 +684,7 @@ class _PluginDetailsSheetState extends State<_PluginDetailsSheet> {
               child: _PluginButton(
                 '卸载',
                 danger: true,
-                onTap: _busy ? null : _remove,
+                onTap: _busy ? null : () => _apply(remove: true),
               ),
             ),
           ],

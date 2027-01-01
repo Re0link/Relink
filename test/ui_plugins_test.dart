@@ -903,6 +903,163 @@ void main() {
     expect(host.catalogs,3);
   });
 
+  testWidgets(
+    'incompatible plugin is blocked and looks up one compatible upgrade per detail',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 780);
+      addTearDown(tester.view.reset);
+      final host = _PluginCatalogRemote();
+      addTearDown(() => unawaited(host._serverChanges.close()));
+      final chat = _PluginCatalogChat(host);
+      addTearDown(chat.dispose);
+      host.entries['one']!['error'] = const {
+        'code': 'incompatible-version',
+        'incompatible': [
+          {
+            'name': 'one',
+            'version': '1.0.0',
+            'runtimeVersion': '0.4.0-rc.2',
+            'requirements': {'engines.dsh': '^0.2.0-rc.1'},
+          },
+          {
+            'name': 'component',
+            'version': '1.0.1',
+            'runtimeVersion': '0.4.0-rc.2',
+            'requirements': {'@deepseek-ai/dsh-core': '^0.2.0'},
+          },
+        ],
+      };
+      host.versionList = const {
+        'status': 'listed',
+        'registry': 'https://registry.example/',
+        'versions': [
+          {'version': '3.0.0', 'bundle': true, 'incompatible': {}},
+          {'version': '2.2.0', 'bundle': true, 'deprecated': 'retired'},
+          {'version': '2.1.0-rc.1', 'bundle': true, 'prerelease': true},
+          {'version': '2.0.0', 'bundle': false},
+          {'version': '1.5.6', 'bundle': true},
+          {'version': '1.5.5', 'bundle': true},
+        ],
+      };
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(home: PluginsPage(chat: chat)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(host.calls, ['list']);
+      final other = tester.widget(find.text('模板二'));
+      expect(find.bySemanticsLabel('开关 模板一'), findsNothing);
+      await tester.tap(find.text('异常'));
+      await tester.pumpAndSettle();
+      expect(find.text('插件与当前 DSH 版本不兼容'), findsOneWidget);
+      expect(find.text('启用插件'), findsNothing);
+      expect(find.text('停用插件'), findsNothing);
+      expect(find.textContaining('engines.dsh'), findsNothing);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('查看详情'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(
+            'one@1.0.0\nDSH 0.4.0-rc.2\nengines.dsh ^0.2.0-rc.1',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('@deepseek-ai/dsh-core ^0.2.0'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('收起详情'));
+        await tester.pumpAndSettle();
+      }
+      expect(host.calls, ['list', 'versions:one']);
+      expect(host.entries['one']!['enabled'], isTrue);
+      await tester.tap(find.text('更新至 v1.5.6'));
+      await tester.pumpAndSettle();
+      expect(host.calls, ['list', 'versions:one', 'update:one:1.5.6', 'list']);
+      expect(host.updateRegistry, 'https://registry.example/');
+      expect(find.text('异常'), findsNothing);
+      expect(find.bySemanticsLabel('开关 模板一'), findsOneWidget);
+      expect(tester.widget(find.text('模板二')), same(other));
+    },
+  );
+
+  testWidgets(
+    'incompatible plugin without an upgrade can be retried or removed',
+    (tester) async {
+      final host = _PluginCatalogRemote();
+      addTearDown(() => unawaited(host._serverChanges.close()));
+      final chat = _PluginCatalogChat(host);
+      addTearDown(chat.dispose);
+      host.entries['one']!['error'] = const {'code': 'incompatible-version'};
+      host.entries['two']!['error'] = const {'code': 'operation-error'};
+      host.versionList = const {'status': 'refused', 'problem': 'network'};
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(home: PluginsPage(chat: chat)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('异常'), findsOneWidget);
+      await tester.tap(find.text('模板一'));
+      await tester.pumpAndSettle();
+      expect(find.text('无法检查更新'), findsOneWidget);
+      host.versionList = const {
+        'status': 'listed',
+        'versions': [
+          {'version': '2.0.0', 'bundle': true, 'incompatible': {}},
+        ],
+      };
+      await tester.tap(find.text('检查更新'));
+      await tester.pumpAndSettle();
+      expect(find.text('暂无兼容的新版本'), findsOneWidget);
+      await tester.tap(find.text('卸载插件'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(host.calls, ['list', 'versions:one', 'versions:one']);
+      await tester.tap(find.text('卸载插件'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      expect(host.calls.last, 'list');
+      expect(find.text('模板一'), findsNothing);
+      expect(find.text('模板二'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'incompatible connector has no account, toggle or registry lookup',
+    (tester) async {
+      final host = _PluginCatalogRemote();
+      addTearDown(() => unawaited(host._serverChanges.close()));
+      final chat = _PluginCatalogChat(host);
+      addTearDown(chat.dispose);
+      host.entries['official']!
+        ..remove('update')
+        ..['error'] = const {'code': 'incompatible-version'};
+      await tester.pumpWidget(MaterialApp(home: ConnectorsPage(chat: chat)));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('开关 测试连接器'), findsNothing);
+      await tester.tap(find.text('异常'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('查看详情'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('已停止加载此插件'), findsOneWidget);
+      expect(find.text('检查更新'), findsNothing);
+      expect(find.text('卸载插件'), findsOneWidget);
+      expect(
+        host.calls.where(
+          (c) => c.startsWith('versions:') || c.startsWith('enable:'),
+        ),
+        isEmpty,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('plugins and experimental connectors use the DSH lifecycle', (
     tester,
   ) async {
@@ -3768,10 +3925,12 @@ class _PluginCatalogRemote implements DshRemote {
     return applied;
   }
 
+  Map<String, Object?>? versionList;
+  String? updateRegistry;
   @override
   Future<Map<String, Object?>> pluginBundleVersions(String name) async {
     calls.add('versions:$name');
-    return const {
+    return versionList ?? const {
       'status': 'listed',
       'versions': [
         {'version': '1.1.0', 'bundle': true},
@@ -3786,6 +3945,8 @@ class _PluginCatalogRemote implements DshRemote {
     String? registry,
   }) async {
     calls.add('update:$name:$version');
+    updateRegistry = registry;
+    entries[name]!.remove('error');
     entries[name]!['version'] = version;
     return applied;
   }

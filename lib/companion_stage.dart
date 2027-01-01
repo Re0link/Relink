@@ -522,6 +522,7 @@ Widget _watchPortrait({
   required ChatRole role,
   required bool generating,
   bool staticEntry = false,
+  bool captionOnly = false,
   required Widget Function(DshTurnProcess?, ProcessActivity?, String?) builder,
 }) {
   Widget resolve(
@@ -570,7 +571,7 @@ Widget _watchPortrait({
     return builder(
       process,
       status(),
-      busy
+      busy && !captionOnly
           ? runningPortraitClip(
               role,
               memory: memory,
@@ -603,6 +604,31 @@ Widget _watchPortrait({
         ),
       ),
     ),
+  );
+}
+
+typedef _PortraitRun = ({
+  String? room,
+  DshChatNodes? nodes,
+  ValueListenable<String?>? connection,
+  bool generating,
+});
+
+_PortraitRun portraitRun(ChatState source, Conversation? room) {
+  if (room == null) {
+    return (room: null, nodes: null, connection: null, generating: false);
+  }
+  final session = source.officialChat(room.dshSession);
+  return (
+    room: room.id,
+    nodes: session?.nodes ?? source.coldHistory(room.dshSession),
+    connection: session?.status,
+    generating:
+        source.reply?.conversation == room.id ||
+        source.companionReplyQueuedFor(room) ||
+        source.retryingDshTurn(session) != null ||
+        source.submittingAttachment &&
+            source.attachmentInputFor(room)?.conversationId == room.id,
   );
 }
 
@@ -680,9 +706,11 @@ class _LivingPortrait extends StatelessWidget {
       chat.ensurePortraitPhoto(role);
     }
     return _watchPortrait(
-      source: standalone || profile ? null : nodes,
+      source: nodes,
       role: role,
       generating: generating,
+      staticEntry: standalone,
+      captionOnly: profile,
       builder: (process, status, running) =>
           portrait(context, process, status, running),
     );
@@ -726,88 +754,97 @@ class _LivingPortrait extends StatelessWidget {
     };
     Duration d(int ms) =>
         Duration(milliseconds: context.reducedMotion ? 0 : ms);
-    final name = _PortraitCaption(
-      key: ValueKey((conversationId, role.name)),
-      nodes: profile || standalone || call != null ? null : nodes,
-      generating: call == null && !profile && generating,
-      status: profile || call != null ? null : status,
-      connection: profile || call != null ? null : connection,
-      builder: (shown) {
-        final active = call != null || shown != null;
-        return AnimatedContainer(
-          duration: d(300),
-          curve: companionEase,
-          constraints: compact
-              ? BoxConstraints(
-                  minWidth: 64,
-                  minHeight: _compactHeaderHeight,
-                  maxWidth: (MediaQuery.sizeOf(context).width - 144).clamp(
-                    64,
-                    210,
-                  ),
-                )
-              : call == null
-              ? const BoxConstraints(maxWidth: 210)
-              : BoxConstraints(
-                  maxWidth: (MediaQuery.sizeOf(context).width - 144).clamp(
-                    64,
-                    210,
-                  ),
+    Widget caption(Widget? shown) {
+      final active = call != null || shown != null;
+      return AnimatedContainer(
+        duration: d(300),
+        curve: companionEase,
+        constraints: compact
+            ? BoxConstraints(
+                minWidth: 64,
+                minHeight: _compactHeaderHeight,
+                maxWidth: (MediaQuery.sizeOf(context).width - 144).clamp(
+                  64,
+                  210,
                 ),
-          margin: EdgeInsets.symmetric(
-            vertical: compact ? _compactHeaderInset : 0,
-          ),
-          padding: profile ? EdgeInsets.zero : EdgeInsets.fromLTRB(h, v, h, b),
-          decoration: BoxDecoration(
-            color: profile ? c.chatControl.withAlpha(0) : c.chatControl,
-            borderRadius: BorderRadius.circular(active ? 22 : r),
-            boxShadow: profile ? const [] : c.pill,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedDefaultTextStyle(
-                duration: d(320),
-                curve: companionEase,
-                style: TextStyle(
-                  color: c.fg,
-                  fontSize: profile ? 22 : font,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                  letterSpacing: profile ? -.44 : -.22,
-                ),
-                child: Text(
-                  role.name.isEmpty ? '新建角色' : role.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              )
+            : call == null
+            ? const BoxConstraints(maxWidth: 210)
+            : BoxConstraints(
+                maxWidth: (MediaQuery.sizeOf(context).width - 144).clamp(
+                  64,
+                  210,
                 ),
               ),
-              if (call != null && !full)
-                call.status
-              else if (shown != null)
-                Padding(padding: const EdgeInsets.only(top: 3), child: shown)
-              else
-                AnimatedSize(
-                  duration: d(280),
-                  reverseDuration: d(240),
-                  alignment: Alignment.topCenter,
-                  curve: companionEase,
-                  child: profile && draftPhoto == null
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            uiLabel(context, '在线'),
-                            style: TextStyle(color: c.muted, fontSize: 13.5),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-            ],
-          ),
-        );
-      },
-    );
+        margin: EdgeInsets.symmetric(
+          vertical: compact ? _compactHeaderInset : 0,
+        ),
+        padding: profile ? EdgeInsets.zero : EdgeInsets.fromLTRB(h, v, h, b),
+        decoration: BoxDecoration(
+          color: profile ? c.chatControl.withAlpha(0) : c.chatControl,
+          borderRadius: BorderRadius.circular(active ? 22 : r),
+          boxShadow: profile ? const [] : c.pill,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedDefaultTextStyle(
+              duration: d(320),
+              curve: companionEase,
+              style: TextStyle(
+                color: c.fg,
+                fontSize: profile ? 22 : font,
+                fontWeight: FontWeight.w700,
+                height: 1.2,
+                letterSpacing: profile ? -.44 : -.22,
+              ),
+              child: Text(
+                role.name.isEmpty ? '新建角色' : role.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (call != null && !full)
+              call.status
+            else if (shown != null)
+              Padding(padding: const EdgeInsets.only(top: 3), child: shown)
+            else
+              AnimatedSize(
+                duration: d(280),
+                reverseDuration: d(240),
+                alignment: Alignment.topCenter,
+                curve: companionEase,
+                child: profile && draftPhoto == null
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          uiLabel(context, '在线'),
+                          style: TextStyle(color: c.muted, fontSize: 13.5),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+          ],
+        ),
+      );
+    }
+
+    final name = standalone && draftPhoto == null && call == null
+        ? _RoleCaption(
+            key: ValueKey((chat, role.name)),
+            chat: chat,
+            role: role,
+            builder: caption,
+          )
+        : _PortraitCaption(
+            key: ValueKey((conversationId, role.name)),
+            nodes: call == null ? nodes : null,
+            generating: call == null && generating,
+            status: call == null ? status : null,
+            connection: call == null ? connection : null,
+            builder: caption,
+          );
     final animated =
         role.clips.isNotEmpty &&
         role.motion != 'static' &&
@@ -971,6 +1008,68 @@ class _LivingPortrait extends StatelessWidget {
 }
 
 const _portraitThinking = (label: '正在思考', glyph: ProcessGlyph.thought);
+
+class _RoleCaption extends StatefulWidget {
+  const _RoleCaption({
+    required super.key,
+    required this.chat,
+    required this.role,
+    required this.builder,
+  });
+  final ChatState chat;
+  final ChatRole role;
+  final Widget Function(Widget?) builder;
+
+  @override
+  State<_RoleCaption> createState() => _RoleCaptionState();
+}
+
+class _RoleCaptionState extends State<_RoleCaption> {
+  late final _events = Listenable.merge([
+    widget.chat,
+    widget.chat.conversationChanges,
+    widget.chat.preferredConversations,
+  ]);
+  late _PortraitRun _run = _read();
+
+  _PortraitRun _read() {
+    final chat = widget.chat;
+    return portraitRun(chat, chat.conversationForRole(widget.role.name));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _events.addListener(_update);
+  }
+
+  void _update() {
+    final next = _read();
+    if (next != _run) setState(() => _run = next);
+  }
+
+  @override
+  void dispose() {
+    _events.removeListener(_update);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _watchPortrait(
+    source: _run.nodes,
+    role: widget.role,
+    generating: _run.generating,
+    captionOnly: true,
+    builder: (_, status, _) => _PortraitCaption(
+      key: ValueKey(_run.room),
+      nodes: _run.nodes,
+      connection: _run.connection,
+      generating: _run.generating,
+      status: status,
+      builder: widget.builder,
+    ),
+  );
+}
 
 class _PortraitCaption extends StatefulWidget {
   const _PortraitCaption({

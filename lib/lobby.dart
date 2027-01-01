@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_branding.dart';
 import 'app_update.dart';
 import 'app_update_dialog.dart';
-import 'chat.dart' show inboxPortrait;
+import 'chat.dart' show inboxPortrait, portraitRun;
 import 'chat_state.dart';
 import 'companion_reply.dart' show companionInboxPreview;
 import 'controls.dart';
@@ -464,15 +464,8 @@ final _inboxRun = Provider.autoDispose.family((
 ) {
   final (source, chat) = input;
   (DshChatNodes?, bool) read() {
-    final session = source.officialChat(chat.dshSession);
-    final nodes = session?.nodes ?? source.coldHistory(chat.dshSession);
-    final busy =
-        source.reply?.conversation == chat.id ||
-        source.companionReplyQueuedFor(chat) ||
-        source.retryingDshTurn(session) != null ||
-        source.submittingAttachment &&
-            source.attachmentInputFor(chat)?.conversationId == chat.id;
-    return (nodes, busy);
+    final run = portraitRun(source, chat);
+    return (run.nodes, run.generating);
   }
 
   final current = read();

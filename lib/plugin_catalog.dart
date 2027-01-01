@@ -13,6 +13,7 @@ typedef _PluginBundle = ({
   bool updatable,
   bool enabled,
   bool failed,
+  String? conflict,
   bool editable,
   bool removable,
   bool hasWebSettings,
@@ -169,6 +170,7 @@ class _PluginCatalogState extends State<_PluginCatalog> {
     Locale locale,
   ) {
     final meta = row['meta'] as Map?;
+    final conflict = _pluginConflict(row['error']);
     String? localized(Object? value) => switch (value) {
       final String text => text,
       final Map translations =>
@@ -202,10 +204,12 @@ class _PluginCatalogState extends State<_PluginCatalog> {
               row['enabled'] == true),
       experimental: row['optional'] == true && row['listedByDefault'] == false,
       updatable: row['update'] == 'registry',
-      enabled: row['enabled'] == true,
+      enabled: conflict == null && row['enabled'] == true,
       failed: row['error'] != null,
-      editable:
-          row['readOnlyReason'] == null && row['availability'] != 'missing',
+      conflict: conflict,
+      editable: conflict == null &&
+          row['readOnlyReason'] == null &&
+          row['availability'] != 'missing',
       removable: row['removable'] == true && row['readOnlyReason'] == null,
     );
   }
@@ -243,7 +247,7 @@ class _PluginCatalogState extends State<_PluginCatalog> {
 
   Future<void> _toggle(_PluginBundle bundle, ValueNotifier<bool> busy) async {
     final remote = widget.remote;
-    if (remote == null || busy.value) return;
+    if (remote == null || busy.value || !bundle.editable) return;
     busy.value = true;
     try {
       final result = await remote.setPluginBundleEnabled(
@@ -265,10 +269,9 @@ class _PluginCatalogState extends State<_PluginCatalog> {
   Future<void> _details(_PluginBundle bundle, ValueNotifier<bool> busy) async {
     final remote = widget.remote;
     if (remote == null || busy.value) return;
+    final management = _PluginManagement(bundle, remote, _pluginsChanged);
     final details = _PluginDetailsSheet(
-      bundle: bundle,
-      remote: remote,
-      onChange: _pluginsChanged,
+      management: management,
       hasAccount: widget.connectors,
     );
     if (widget.connectors) {
@@ -282,11 +285,10 @@ class _PluginCatalogState extends State<_PluginCatalog> {
             id: bundle.name,
             title: bundle.title,
             description: bundle.description,
-            bundle: bundle,
-            remote: remote,
+            management: management,
             fallback: (_) => details,
             actions: {
-              if (bundle.removable || bundle.updatable)
+              if (bundle.conflict == null && (bundle.removable || bundle.updatable))
                 '管理插件': () async {
                   await Navigator.push(
                     page,
@@ -334,17 +336,19 @@ class _PluginCatalogState extends State<_PluginCatalog> {
         title: bundle.title,
         icon: LibraryGlyph.plugin,
         localized: true,
-        trailing: ValueListenableBuilder(
-          valueListenable: busy,
-          builder: (context, changing, _) => RelinkToggle(
-            uiLabel(context, '开关 {0}', [bundle.title]),
-            value: bundle.enabled,
-            muted: !bundle.editable,
-            onTap: changing || !bundle.editable
-                ? null
-                : () => _toggle(bundle, busy),
-          ),
-        ),
+        trailing: bundle.conflict != null
+            ? _ConflictBadge(onTap: () => _details(bundle, busy))
+            : ValueListenableBuilder(
+                valueListenable: busy,
+                builder: (context, changing, _) => RelinkToggle(
+                  uiLabel(context, '开关 {0}', [bundle.title]),
+                  value: bundle.enabled,
+                  muted: !bundle.editable,
+                  onTap: changing || !bundle.editable
+                      ? null
+                      : () => _toggle(bundle, busy),
+                ),
+              ),
         onTap: () => _details(bundle, busy),
       );
       _bundleRows[bundle.name] = (bundle, row);
@@ -352,7 +356,9 @@ class _PluginCatalogState extends State<_PluginCatalog> {
     }
     final subtitle = [
       if (bundle.description.isNotEmpty) bundle.description,
-      if (bundle.failed)
+      if (bundle.conflict != null)
+        uiLabel(context, '插件与当前 DSH 版本不兼容')
+      else if (bundle.failed)
         '启动失败'
       else if (bundle.version != null)
         'v${bundle.version}',
@@ -371,7 +377,9 @@ class _PluginCatalogState extends State<_PluginCatalog> {
             : bundle.installSpec == null
             ? null
             : () => _install(spec: bundle.installSpec!),
-        trailing: !bundle.installed && bundle.installSpec != null
+        trailing: bundle.conflict != null
+            ? _ConflictBadge(onTap: () => _details(bundle, busy))
+            : !bundle.installed && bundle.installSpec != null
             ? TextButton(
                 onPressed: () => _install(spec: bundle.installSpec!),
                 child: Text(uiLabel(context, '安装')),

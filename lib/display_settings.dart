@@ -156,31 +156,7 @@ class _DisplayPageState extends State<_DisplayPage> {
                               actions:
                                   _mode == ReplyMode.assistant &&
                                       display.replyToolbar
-                                  ? ExcludeSemantics(
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          top: 8,
-                                          left: 4,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          spacing: 15,
-                                          children: [
-                                            for (final icon in [
-                                              'copy',
-                                              'retry',
-                                              'read_aloud',
-                                              'more_h_wide',
-                                            ])
-                                              RpIcon(
-                                                icon,
-                                                size: 14,
-                                                color: context.secondaryText,
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    )
+                                  ? const _ReplyToolbarPreview()
                                   : null,
                               time: _previewTime.add(
                                 const Duration(minutes: 1),
@@ -355,6 +331,33 @@ class _DisplayPageState extends State<_DisplayPage> {
 
   Widget _displaySwitch(String label, bool value, VoidCallback onTap) =>
       RelinkToggle(label, value: value, onTap: onTap, hitHeight: 32);
+}
+
+class _ReplyToolbarPreview extends StatelessWidget {
+  const _ReplyToolbarPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = MessageReplyActions.iconTint(context);
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8, left: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 15,
+          children: [
+            for (final icon in const [
+              MessageReplyActions.copyIcon,
+              MessageReplyActions.retryIcon,
+              MessageReplyActions.readIcon,
+              MessageReplyActions.moreIcon,
+            ])
+              RpIcon(icon.$1, size: 14, color: tint),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _DisplayRow extends StatelessWidget {

@@ -1012,8 +1012,14 @@ class _VoicePlayButtonState extends State<_VoicePlayButton> {
       VoiceReadPhase.playing => '停止朗读',
     };
     return MessageReplyActions.button(
-      WallpaperMist.of(context) ? context.foreground : context.secondaryText,
-      phase == VoiceReadPhase.idle ? 'read_aloud' : 'stop',
+      phase == VoiceReadPhase.idle
+          ? MessageReplyActions.iconTint(context)
+          : WallpaperMist.of(context)
+          ? context.foreground
+          : context.secondaryText,
+      phase == VoiceReadPhase.idle
+          ? MessageReplyActions.readIcon
+          : const ('stop', 16.0),
       label,
       () => widget.button.toggle(context, _playback, widget.profile),
       glyphBuilder: phase == VoiceReadPhase.loading
