@@ -1,4 +1,5 @@
 import { scanPortraitText } from './portrait-reactions.mjs'
+import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import { registerRelinkRpc } from './host-rpc.mjs'
 import { prepareChatModel } from './model-preferences.mjs'
@@ -62,6 +63,34 @@ async function restageAttachment(ctx, sessionId, part, signal) {
 }
 
 export function installMessageActions(ctx, lifecycle, beginTurn) {
+  // Resolve the original from a user message, never a path or a client-supplied file reference.
+  const removeAttachment = ctx.connection.fetch.register({
+    path: '/api/relinkMessageActions/attachment', methods: ['GET'], requestBody: 'buffered',
+    async fetch(request) {
+      const q = new URL(request.url).searchParams
+      const session = q.get('sessionId'), id = q.get('requestId')
+      const seq = Number(q.get('seq')), index = Number(q.get('index'))
+      const missing = () => new Response(null, {status:404})
+      if (!session || !/^[\w.:-]{1,200}$/.test(session) || !id ||
+          !Number.isSafeInteger(seq) || seq<0 || !Number.isSafeInteger(index) || index<0) return missing()
+      try {
+        const view = await ctx.sessionQuery.observeSession(session)
+        let part
+        try {
+          const event = view.events[seq]
+          if (event?.type !== 'user/message' || event.data.source.kind !== 'user' ||
+              event.data.source.rpcId !== id) return missing()
+          part = event.data.content.filter(p => p.type==='image' || p.type==='file')[index]
+        } finally { view[Symbol.dispose]() }
+        if (!part?.attachment) return missing()
+        const body = part.type === 'file'
+          ? Readable.toWeb(Readable.from(ctx.attachments.readFileStream(part.attachment,request.signal), {objectMode:false}))
+          : (await ctx.attachments.readImage(part.attachment,request.signal)).data
+        return new Response(body,{headers:{'content-type':'application/octet-stream',
+          'cache-control':'private, no-store','x-content-type-options':'nosniff'}})
+      } catch { return missing() }
+    },
+  })
   const endpoint = 'relinkMessageActions/restart'
   const removeRestart = registerRelinkRpc(ctx.connection, endpoint, async (args, signal) => {
     const { sessionId, seq, replacement, attachments, modelSelection, modelParameters } = args ?? {}
@@ -208,5 +237,5 @@ export function installMessageActions(ctx, lifecycle, beginTurn) {
       return fail(error.code ?? 'relink/message-action',error.message)
     }
   })
-  return async () => { await removeReply(); await removeRestart() }
+  return async () => { await removeAttachment(); await removeReply(); await removeRestart() }
 }

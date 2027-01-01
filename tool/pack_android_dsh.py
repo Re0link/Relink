@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import posixpath
+import subprocess
 import tarfile
 
 
@@ -336,6 +337,7 @@ def cloud_archive():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
+    subprocess.run(['node', ROOT / 'tool/space_api/generate.mjs'], check=True)
     from android_runtime.download import SOURCE, download
     from android_runtime.native import build_native
     from android_runtime.archives import prepare_archives

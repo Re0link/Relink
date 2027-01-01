@@ -1,5 +1,6 @@
 import 'app_language.dart';
 import 'dart:async';
+import 'space_host.g.dart' show SpaceError;
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -54,12 +55,14 @@ class PluginWebSurface extends StatefulWidget {
     this.safeArea,
     this.isolatedOrigin = false,
     this.dismissMenu,
+    this.events,
   });
   final Future<String> document;
   final String sdkAsset;
   final EdgeInsets? safeArea;
   final bool isolatedOrigin;
   final Listenable? dismissMenu;
+  final Stream<Map<String, Object?>>? events;
   final PageRequest onRequest;
   final VoidCallback onFailure;
   @override
@@ -71,6 +74,7 @@ class _PluginWebSurfaceState extends State<PluginWebSurface> {
   bool _ready = false;
   EdgeInsets? _appliedInsets;
   Timer? _timeout;
+  StreamSubscription<Map<String, Object?>>? _events;
   void emit(Map<String, Object?> message) {
     if (!_ready || !mounted) return;
     unawaited(
@@ -91,11 +95,16 @@ class _PluginWebSurfaceState extends State<PluginWebSurface> {
   @override
   void initState() {
     super.initState();
+    _events = widget.events?.listen(emit);
     widget.dismissMenu?.addListener(_dismiss);
   }
 
   @override
   void didUpdateWidget(PluginWebSurface old) {
+    if (!identical(widget.events, old.events)) {
+      _events?.cancel();
+      _events = widget.events?.listen(emit);
+    }
     if (widget.dismissMenu != old.dismissMenu) {
       old.dismissMenu?.removeListener(_dismiss);
       widget.dismissMenu?.addListener(_dismiss);
@@ -141,6 +150,8 @@ class _PluginWebSurfaceState extends State<PluginWebSurface> {
           data['args'] as Map<String, dynamic>,
         );
         emit({'id': request, 'value': result});
+      } on SpaceError catch (error) {
+        if (request != null) emit({'id': request, 'error': error.message});
       } catch (_) {
         if (request != null) emit({'id': request, 'error': '当前操作不可用'});
       }
@@ -165,6 +176,7 @@ class _PluginWebSurfaceState extends State<PluginWebSurface> {
   void dispose() {
     _timeout?.cancel();
     widget.dismissMenu?.removeListener(_dismiss);
+    _events?.cancel();
     _channel?.setMethodCallHandler(null);
     _ready = false;
     super.dispose();

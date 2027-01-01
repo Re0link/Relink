@@ -67,6 +67,9 @@ class _DshRemoteStreamMux {
             _lost(socket, const DshRemoteError('connection', 'DSH 连接已关闭')),
       );
       return socket;
+    } catch (error) {
+      if (!_disposed) DshRemote._reportFailure('stream', error);
+      rethrow;
     } finally {
       _opening = null;
     }
@@ -85,7 +88,9 @@ class _DshRemoteStreamMux {
         case 'end':
           _finish(id);
         case 'error':
-          _finish(id, DshRemoteError.fromJson(frame['error']));
+          final error = DshRemoteError.fromJson(frame['error']);
+          DshRemote._reportFailure('stream', error);
+          _finish(id, error);
       }
     } catch (error, stack) {
       _lost(socket, error, stack);
@@ -101,6 +106,7 @@ class _DshRemoteStreamMux {
 
   void _lost(WebSocket socket, Object error, [StackTrace? stack]) {
     if (!identical(_socket, socket)) return;
+    if (!_disposed && _streams.isNotEmpty) DshRemote._reportFailure('stream', error);
     _socket = null;
     unawaited(socket.close());
     for (final id in _streams.keys.toList()) {

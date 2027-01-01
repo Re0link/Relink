@@ -58,12 +58,15 @@ jobs:
           node dsh/android-credentials-test.mjs
           javac -d build/key-check android/app/src/main/java/app/rp/relink/{PrivateCredentialKeys,DshCredentialKey,CloudPassword}.java tool/DshCredentialKeyCheck.java
           java -cp build/key-check app.rp.relink.DshCredentialKeyCheck
+          javac -encoding UTF-8 -d build/diagnostics-check android/app/src/main/java/app/rp/relink/{DshJournal,PhoneStartup}.java tool/{DshJournal,PhoneStartup}Check.java
+          java -cp build/diagnostics-check app.rp.relink.DshJournalCheck
+          java -cp build/diagnostics-check app.rp.relink.PhoneStartupCheck
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" python3 tool/pack_android_dsh.py
       - name: Test updates and build unsigned APK
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter test --no-pub test/app_update_test.dart test/app_info_menu_test.dart test/chat_failure_test.dart
+          flutter test --no-pub test/app_update_test.dart test/app_info_menu_test.dart test/chat_failure_test.dart test/app_diagnostics_test.dart
           javac -d build/update-check android/app/src/main/java/app/rp/relink/UpdateSource.java tool/UpdateSourceCheck.java
           java -cp build/update-check app.rp.relink.UpdateSourceCheck
           printf '\nforce-version-code-ignoring-abi=true\n' >> android/gradle.properties

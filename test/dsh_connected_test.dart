@@ -1365,6 +1365,350 @@ void main() {
     },
     skip: actionsLink == null ? '需要隔离的消息插件和测试模型' : false,
   );
+  test(
+    'space SDK targets a different conversation without touching the draft',
+    () async {
+      final store = _MemoryStore();
+      final owner = ChatState(store);
+      addTearDown(owner.dispose);
+      await owner.connectDsh(actionsLink!);
+      await owner.saveRole(const ChatRole('主界面', ''));
+      owner.newConversation('主界面');
+      expect(owner.send('主界面测试'), true);
+      await _until(() => owner.reply == null);
+      final original = owner.current!;
+      const draft = TextEditingValue(
+        text: '草稿保留',
+        selection: TextSelection(baseOffset: 1, extentOffset: 3),
+      );
+      owner.keepComposer(draft);
+      final events = <DshJson>[];
+      final api = SpaceApi(
+        owner,
+        approve: (_, _, _) async => true,
+        emit: (e) => events.add(e['value'] as DshJson),
+        isCurrent: () => true,
+      );
+      addTearDown(api.dispose);
+      Future<DshJson> call(String method, DshJson args) async =>
+          await api.dispatch(method, args) as DshJson;
+      final role = await call('roles.create', {
+        'name': '小屋',
+        'description': '空间角色',
+        'requestId': 'role',
+      });
+      final who = {'roleId': role['id']};
+      final target = await call('chats.create', {
+        ...who,
+        'title': '独立对话',
+        'requestId': 'new',
+      });
+      final where = {'chatId': target['id']};
+      Future<List<DshJson>> history() async =>
+          ((await call('chat.history', where))['items'] as List)
+              .cast<DshJson>();
+      final page = await call('chat.history', where);
+      await api.dispatch('chat.watch', {
+        ...where,
+        'cursor': page['cursor'],
+        'stream': 11,
+      });
+      final args = {...where, 'requestId': 'send1', 'text': '第一句'};
+      final sent = await Future.wait([
+        call('chat.send', args),
+        call('chat.send', args),
+      ]);
+      expect(sent.first, sent.last);
+      await _until(
+        () => events.any((e) => e['kind'] == 'done'),
+        label: () => events.toString(),
+      );
+      final partial = events
+          .where((e) => ['append', 'replace'].contains(e['kind']))
+          .toList();
+      expect(partial, isNotEmpty, reason: events.toString());
+      expect(partial.first['kind'], 'replace');
+      expect(
+        partial.where((e) => e['kind'] == 'append'),
+        isNotEmpty,
+        reason: events.toString(),
+      );
+      final rows = await history();
+      expect(rows.map((m) => m['text']), [
+        '第一句',
+        'Relink synthetic streaming reply.',
+      ]);
+      final selected = {...where, 'messageId': rows.last['id']};
+      final branch = await call('chat.branch', {
+        ...selected,
+        'requestId': 'branch',
+      });
+      expect(branch['id'], isNot(target['id']));
+      await api.dispatch('chat.editReply', {
+        ...selected,
+        'text': '改过的回复',
+        'requestId': 'edit',
+      });
+      expect((await history()).last['text'], '改过的回复');
+      await api.dispatch('chat.deleteReply', {...selected, 'requestId': 'del'});
+      expect((await history()).single['text'], '第一句');
+      await call('chat.editInput', {
+        ...where,
+        'messageId': rows.first['id'],
+        'text': '新消息',
+        'requestId': 'editIn',
+      });
+      await _until(() => owner.reply == null);
+      final edited = await history();
+      expect(edited.first['text'], '新消息');
+      await call('chat.retry', {
+        ...where,
+        'messageId': edited.first['id'],
+        'requestId': 'retry',
+      });
+      await _until(() => owner.reply == null);
+      expect((await history()).length, 2);
+      events.clear();
+      await call('chat.send', {...where, 'text': '第二句', 'requestId': 'slow'});
+      await _until(
+        () => events.any((e) => e['kind'] == 'replace'),
+        label: () => events.toString(),
+      );
+      expect(
+        await api.dispatch('chat.stop', {...where, 'requestId': 'wrong'}),
+        false,
+      );
+      expect(
+        await api.dispatch('chat.stop', {...where, 'requestId': 'slow'}),
+        true,
+      );
+      await _until(
+        () => events.any((e) => e['kind'] == 'stopped'),
+        label: () => events.toString(),
+      );
+      await call('roles.setMode', {
+        ...who,
+        'mode': 'companion',
+        'requestId': 'mode',
+      });
+      await call('chat.send', {
+        ...where,
+        'text': '拟人回复',
+        'requestId': 'companion',
+      });
+      await _until(
+        () => events.any(
+          (e) => e['kind'] == 'done' && e['requestId'] == 'companion',
+        ),
+        label: () => events.toString(),
+      );
+      expect((await history()).last['sender'], 'assistant');
+      expect(owner.openId, original.id);
+      expect(owner.activeRole, '主界面');
+      expect(owner.readComposer(), draft);
+      expect(owner.current!.messages, same(original.messages));
+      api.unsubscribe(11);
+      final count = events.length;
+      await api.dispatch('chats.delete', {...where, 'requestId': 'delete'});
+      expect(events.length, count);
+    },
+    skip: actionsLink == null ? '需要隔离的聊天主机' : false,
+  );
+  test(
+    'space media originals round-trip without changing the active chat',
+    () async {
+      final owner = ChatState(_MemoryStore());
+      addTearDown(owner.dispose);
+      await owner.connectDsh(actionsLink!);
+      await owner.saveRole(const ChatRole('草稿角色', ''));
+      owner.newConversation('草稿角色');
+      const draft = TextEditingValue(
+        text: '附件测试草稿',
+        selection: TextSelection(baseOffset: 0, extentOffset: 2),
+      );
+      owner.keepComposer(draft);
+      final events = <DshJson>[];
+      final api = SpaceApi(
+        owner,
+        approve: (_, _, _) async => true,
+        emit: (e) => events.add(e['value'] as DshJson),
+        isCurrent: () => true,
+      );
+      addTearDown(api.dispose);
+      Future<DshJson> call(String method, DshJson args) async =>
+          await api.dispatch(method, args) as DshJson;
+      final role = await call('roles.create', {
+        'name': '图片语音视频',
+        'requestId': 'role',
+      });
+      final c = await call('chats.create', {
+        'roleId': role['id'],
+        'requestId': 'create',
+      });
+      final where = {'chatId': c['id']};
+      await api.dispatch('chat.watch', {...where, 'stream': 3});
+      final files = [
+        (
+          'test.png',
+          'image/png',
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAABgAAAAUCAIAAAAY12rUAAAAKElEQVR4nGNUXfuSgRqAiSqmMIwaRAwYDWzCYDSMCIPRMCIMBl8YAQBSnAHjZZ476wAAAABJRU5ErkJggg==',
+          ),
+        ),
+        (
+          'test.wav',
+          'audio/wav',
+          await File('test/fixtures/space/sample.wav').readAsBytes(),
+        ),
+        (
+          'test.mp4',
+          'video/mp4',
+          await File('test/fixtures/space/sample.mp4').readAsBytes(),
+        ),
+        (
+          'notes.txt',
+          'text/plain',
+          Uint8List.fromList(utf8.encode('a' * 209715)),
+        ),
+      ];
+      Future<String> stage((String, String, Uint8List) f) async {
+        String? id;
+        for (int i = 0; i < f.$3.length; i += 96000) {
+          final end = (i + 96000).clamp(0, f.$3.length);
+          final res = await call('media.upload', {
+            if (id == null) ...{'name': f.$1, 'mime': f.$2} else 'handle': id,
+            'data': base64Encode(f.$3.sublist(i, end)),
+            'last': end == f.$3.length,
+          });
+          id = res['handle'] as String;
+        }
+        return id!;
+      }
+
+      final handles = [for (final f in files) await stage(f)];
+      final sent = await call('chat.send', {
+        ...where,
+        'attachments': handles,
+        'requestId': 'send',
+      });
+      await _until(() => owner.reply == null);
+      expect(
+        events.any((e) => e['kind'] == 'done' && e['requestId'] == 'send'),
+        true,
+        reason: events.toString(),
+      );
+      Future<List> history() async =>
+          (await call('chat.history', where))['items'] as List;
+      final user = (await history()).first;
+      expect(user['id'], sent['messageId']);
+      expect((user['attachments'] as List).map((f) => f['kind']), [
+        'image',
+        'audio',
+        'video',
+        'file',
+      ]);
+      Future<Uint8List> read(String id, int index) async {
+        final transfer = await call('media.read', {
+          ...where,
+          'messageId': id,
+          'index': index,
+        });
+        final out = BytesBuilder(copy: false);
+        while (true) {
+          final next = await call('media.next', {'handle': transfer['handle']});
+          if (next['done'] == true) break;
+          out.add(base64Decode(next['data'] as String));
+        }
+        return out.takeBytes();
+      }
+
+      for (final (i, f) in files.indexed) {
+        final bytes = await read(user['id'] as String, i);
+        if (i == 0) {
+          expect(bytes.take(4), [137, 80, 78, 71]);
+        } else {
+          expect(bytes, f.$3);
+        }
+      }
+      await call('chat.editInput', {
+        ...where,
+        'messageId': user['id'],
+        'attachments': [await stage(files[1])],
+        'text': '替换附件',
+        'requestId': 'edit',
+      });
+      await _until(() => owner.reply == null);
+      final edited = (await history()).first;
+      expect((edited['attachments'] as List).single['kind'], 'audio');
+      expect(await read(edited['id'] as String, 0), files[1].$3);
+      await call('chat.send', {
+        ...where,
+        'text': 'FILE_CARD_ACTIONS',
+        'requestId': 'file',
+      });
+      await _until(() => owner.reply == null);
+      final delivered = (await history()).firstWhere(
+        (e) => e['kind'] == 'file',
+      );
+      expect(
+        utf8.decode(await read(delivered['id'] as String, 0)),
+        contains('港口'),
+      );
+      final archive = ChatState(
+        _MemoryStore(),
+        chats: [
+          Conversation('archive', '角色', [
+            for (final (i, kind) in ['image', 'speech', 'video'].indexed)
+              Message(
+                'result$i',
+                '',
+                user: false,
+                richMessage: MessageChoices.read('abcdefghijkl', '媒体', kind, [
+                  ('a' * 32) + '.' + files[i].$1.split('.').last,
+                ], direct: true)!,
+              ),
+          ], dshOrigin: owner.dshOrigin),
+        ],
+      );
+      addTearDown(archive.dispose);
+      await archive.connectDsh(actionsLink);
+      var approvals = 0;
+      final viewer = SpaceApi(
+        archive,
+        approve: (_, _, _) async {
+          approvals++;
+          return true;
+        },
+        emit: (_) {},
+        isCurrent: () => true,
+      );
+      addTearDown(viewer.dispose);
+      final list =
+          await viewer.dispatch('chat.history', {'chatId': 'archive'}) as Map;
+      expect((list['items'] as List).length, 3);
+      for (var i = 0; i < 3; i++) {
+        final transfer =
+            await viewer.dispatch('media.read', {
+                  'chatId': 'archive',
+                  'messageId': 'result$i',
+                  'index': 0,
+                })
+                as Map;
+        expect(transfer['mime'], files[i].$2);
+        final args = {'handle': transfer['handle']};
+        final chunk = await viewer.dispatch('media.next', args) as Map;
+        expect(base64Decode(chunk['data'] as String), files[i].$3);
+        expect(
+          await viewer.dispatch('media.next', args),
+          containsPair('done', true),
+        );
+      }
+      expect(approvals, 2);
+      expect(owner.activeRole, '草稿角色');
+      expect(owner.readComposer(), draft);
+    },
+    skip: actionsLink == null ? '需要隔离的聊天主机' : false,
+  );
 }
 
 String? _lastDshReply(ChatState state) {

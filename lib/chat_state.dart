@@ -2,7 +2,7 @@ import 'dart:async';
 import 'reply_failure.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
-import 'dart:io' show FileSystemException, File, Platform, SocketException, HttpException;
+import 'dart:io' show Directory, FileSystemException, File, Platform, SocketException, HttpException;
 import 'dart:ui' as ui;
 import 'package:path_provider/path_provider.dart';
 import 'avatar_crop.dart' show renderRolePicture;
@@ -10,6 +10,7 @@ import 'portrait_files.dart';
 import 'portrait_crop.dart';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -34,17 +35,23 @@ import 'chat_display.dart';
 import 'local_dsh_history.dart';
 import 'lobby_tab.dart';
 import 'space_library.dart';
+import 'space_host.g.dart';
 import 'role_catalog.dart';
 import 'role_photo.dart';
 import 'rich_message.dart';
 import 'sticker_message.dart';
 import 'user_profile.dart';
 import 'voice_output.dart';
+import 'video_formats.dart';
+import 'dart:typed_data' show BytesBuilder;
 
 part 'creator_actions.dart';
 part 'local_dsh.dart';
 part 'portrait_tools.dart';
 part 'reply_actions.dart';
+part 'space_chat.dart';
+part 'space_api.dart';
+part 'space_media.dart';
 
 const _platform = MethodChannel('app.rp.preview/platform');
 
@@ -523,6 +530,7 @@ class ActiveReply {
   final String conversation;
   final String message;
   final text = ValueNotifier('');
+  String? inputId;
   _DshRun? _dsh;
   List<Message>? companionInputs;
 
@@ -1496,7 +1504,15 @@ class ChatState extends ChangeNotifier {
   final ValueNotifier<Appearance> _appearance;
   late final ChatBeauty beauty;
   late final FontLibrary fonts;
-  ActiveReply? _reply;
+  ActiveReply? _activeReply;
+  ActiveReply? get _reply => _activeReply;
+  set _reply(ActiveReply? value) {
+    final prior = _activeReply;
+    _activeReply = value;
+    if (prior != null) _spaceSignals[prior.conversation]?.changed();
+    if (value != null) _spaceSignals[value.conversation]?.changed();
+  }
+  final _spaceSignals = <String, _SpaceSignal>{};
   final _companionQueues = <String, CompanionQueue>{};
   Timer? _timer;
   Future<void> _write = Future.value();
@@ -2437,6 +2453,7 @@ class ChatState extends ChangeNotifier {
       final updated = !identical(current, records);
       final next = updated ? removeRecords(current) : remaining;
       _conversations.value = next;
+      for (final id in ids) { _spaceSignals[id]?.changed(); }
       if (updated || _pendingChats != null) _pendingChats = next;
     }
     if (avatar != null) {
@@ -3826,6 +3843,12 @@ class ChatState extends ChangeNotifier {
       'open': _openId,
       if (preferred != null) 'preferredChatByRole': preferred,
     });
+    _submitChat(chat, prompt, companion, _id(), card: card, hasDraft: hasDraft);
+    return true;
+  }
+
+  void _submitChat(Conversation chat, String prompt, bool companion, String inputId,
+      {RichMessage? card, bool Function()? hasDraft}) {
     final sentAt = DateTime.now().toUtc();
     if (companion) {
       final previousGroup = chat.messages.lastOrNull?.companionGroup;
@@ -3834,7 +3857,7 @@ class ChatState extends ChangeNotifier {
           ? _id()
           : previousGroup;
       final message = Message(
-        _id(),
+        inputId,
         prompt,
         user: true,
         sentAt: sentAt,
@@ -3853,14 +3876,14 @@ class ChatState extends ChangeNotifier {
         beginWait: () => _beginDshPreparation(chat.role),
       );
       notifyListeners();
-      return true;
+      return;
     }
     _generate(
       chat
           .withMessages([
             ...chat.messages,
             Message(
-              _id(),
+              inputId,
               prompt,
               user: true,
               sentAt: sentAt,
@@ -3870,7 +3893,6 @@ class ChatState extends ChangeNotifier {
           ])
           .withRecord(updatedAt: sentAt),
     );
-    return true;
   }
 
   ReplyMode replyModeForRole(String role) =>
@@ -4010,7 +4032,7 @@ class ChatState extends ChangeNotifier {
       ]),
     );
     _saveChats();
-    final reply = ActiveReply(chat.id, _id())..companionInputs = inputs;
+    final reply = ActiveReply(chat.id, _id())..inputId = batch..companionInputs = inputs;
     final run = _DshRun(remote, null);
     reply._dsh = run;
     _reply = reply;
@@ -4119,9 +4141,18 @@ class ChatState extends ChangeNotifier {
     String text,
     List<ChatAttachment> files, {
     VoidCallback? onQueued,
+  }) => _sendAttachments(text, files, onQueued: onQueued);
+
+  Future<bool> _sendAttachments(
+    String text,
+    List<ChatAttachment> files, {
+    VoidCallback? onQueued,
+    Conversation? target,
+    String? spaceInput,
+    bool Function()? valid,
   }) async {
     final remote = dshConnection;
-    final opened = current;
+    final opened = target ?? current;
     final ongoing = _reply;
     if (_disposed ||
         ongoing != null && !_canSteer(opened, ongoing) ||
@@ -4156,11 +4187,13 @@ class ChatState extends ChangeNotifier {
     bool stillHere() =>
         !_disposed &&
         identical(_remote, remote) &&
-        (opened == null
+        (target != null
+            ? valid!() && identical(target, _spaceRecord(target.id))
+            : opened == null
             ? _openId.isEmpty && _draftRole == role
             : _openId == opened.id);
 
-    final requestId = _id();
+    final requestId = spaceInput ?? _id();
     final prompt = text.trim();
     final sentAt = DateTime.now().toUtc();
     final optimistic = (
@@ -4209,6 +4242,7 @@ class ChatState extends ChangeNotifier {
       if (record.workId != null) identity['workRoot'] = directory!;
       final prepared = _preparedDshDraft;
       final reserved =
+          target == null &&
           record.dshSession == null &&
           prepared != null &&
           identical(prepared.host, remote) &&
@@ -4286,8 +4320,8 @@ class ChatState extends ChangeNotifier {
               pending: true,
             ),
           ]);
-      _acceptDraft(saved, newChat: opened == null);
-      if (stillHere()) {
+      if (target == null) _acceptDraft(saved, newChat: opened == null);
+      if (target == null && stillHere()) {
         _openId = record.id;
         _draftModelSelection = null;
         _draftModelParameters = const {};
@@ -4295,16 +4329,19 @@ class ChatState extends ChangeNotifier {
       }
       if (reserved || reuseDefaultDraft) _preparedDshDraft = null;
       if (reuseDefaultDraft) _roleDrafts.remove(roleId);
-      final preferred = _rememberChat(saved);
-      _persist({
-        'open': _openId,
-        if (reuseDefaultDraft) 'roleDrafts': jsonEncode(_roleDrafts),
-        if (preferred != null) 'preferredChatByRole': preferred,
-      });
+      if (target == null) {
+        final preferred = _rememberChat(saved);
+        _persist({
+          'open': _openId,
+          if (reuseDefaultDraft) 'roleDrafts': jsonEncode(_roleDrafts),
+          if (preferred != null) 'preferredChatByRole': preferred,
+        });
+      }
       _replace(saved);
       _saveChats();
       unawaited(_confirmDshInput(saved.id, official, [saved.messages.last]));
       final active = ActiveReply(record.id, _id())
+        ..inputId = requestId
         .._dsh = (_DshRun(remote, null)
           ..chat = official
           ..extra = extra
@@ -4316,23 +4353,35 @@ class ChatState extends ChangeNotifier {
       return true;
     } catch (error) {
       final (reason, hint) = switch (error) {
-        DshRemoteError(code: 'attachment/format') => ('format', '图片格式无法识别，请换一张图片'),
+        DshRemoteError(code: 'attachment/format') => (
+          'format',
+          '图片格式无法识别，请换一张图片',
+        ),
         DshRemoteError(code: 'attachment/size') => ('size', '图片太大，请缩小后再发送'),
-        DshRemoteError(code: 'session/attachment-invalid') => ('invalid', '附件无法读取，请重新选择'),
+        DshRemoteError(code: 'session/attachment-invalid') => (
+          'invalid',
+          '附件无法读取，请重新选择',
+        ),
         TimeoutException() => ('timeout', '发送附件超时，请重试'),
         _ when isDshTransportError(error) => ('connection', '连接中断，请重试'),
-        _ => ('other', stage == 'attachmentUpload' ? '附件上传失败，请重试' : '附件未发送，请重试'),
+        _ => (
+          'other',
+          stage == 'attachmentUpload' ? '附件上传失败，请重试' : '附件未发送，请重试',
+        ),
       };
       if (_managedConnection) {
         _platform.invokeMethod<void>('dshClientResult', {
-          'stage': stage, 'code': reason, 'ms': elapsed.elapsedMilliseconds,
+          'stage': stage,
+          'code': reason,
+          'ms': elapsed.elapsedMilliseconds,
         }).ignore();
       }
+      if (target != null) throw SpaceError(hint);
       if (stillHere()) _actionError('$hint，草稿会保留');
       return false;
     } finally {
       submitted();
-      if (!accepted) {
+      if (!accepted || target != null) {
         _attachmentInput = previousInput;
         _attachmentSession = previousSession;
       }
@@ -4457,8 +4506,26 @@ class ChatState extends ChangeNotifier {
     int? replacementPart,
     List<ChatAttachment>? attachments,
     VoidCallback? onAccepted,
+  }) => _restartDsh(
+    source,
+    input,
+    replacement: replacement,
+    replacementPart: replacementPart,
+    attachments: attachments,
+    onAccepted: onAccepted,
+  );
+
+  Future<void> _restartDsh(
+    DshChat source,
+    DshChatRow input, {
+    String? replacement,
+    int? replacementPart,
+    List<ChatAttachment>? attachments,
+    VoidCallback? onAccepted,
+    Conversation? target,
   }) async {
-    final chat = current;
+    final chat = target ?? current;
+    if (target != null && !identical(target, _spaceRecord(target.id))) return;
     final remote = dshConnection;
     final seq = input.data['seq'];
     final text = (replacement ?? input.text).trim();
@@ -4535,7 +4602,8 @@ class ChatState extends ChangeNotifier {
                     ),
                   },
             ];
-      if (_disposed || !identical(remote, _remote) || current?.id != chat.id)
+      if (_disposed || !identical(remote, _remote) ||
+          (target == null ? current?.id != chat.id : !identical(target, _spaceRecord(chat.id))))
         return;
       final changed = await source.restartInput(
         input,
@@ -4641,7 +4709,7 @@ class ChatState extends ChangeNotifier {
         ..submission = Future.value();
       _dshChats[official.sessionId] = official;
       candidate = null;
-      active = ActiveReply(record.id, _id()).._dsh = run;
+      active = ActiveReply(record.id, _id())..inputId = request.._dsh = run;
       if (companion) active.companionInputs = inputs;
       _reply = active;
       _replace(revised);
@@ -4700,10 +4768,12 @@ class ChatState extends ChangeNotifier {
     }
   }
 
-  void stop() {
-    final reply = _reply?.conversation == _openId ? _reply : null;
-    if (_companionQueues.containsKey(_openId) || reply?.isCompanion == true) {
-      if (current case final chat?) _stopCompanionInputs(chat, reply);
+  void stop() => _stopConversation(_openId, current);
+
+  void _stopConversation(String id, Conversation? record) {
+    final reply = _reply?.conversation == id ? _reply : null;
+    if (_companionQueues.containsKey(id) || reply?.isCompanion == true) {
+      if (record != null) _stopCompanionInputs(record, reply);
     }
     if (reply == null) return;
     final run = reply._dsh;
@@ -4812,6 +4882,7 @@ class ChatState extends ChangeNotifier {
 
   Future<void> _removeConversation(Conversation record) async {
     final id = record.id;
+    _spaceSignals[id]?.changed();
     if (_reply?.conversation == id) {
       _timer?.cancel();
       _releaseReply();
@@ -4869,7 +4940,7 @@ class ChatState extends ChangeNotifier {
   }
 
   void _generate(Conversation chat, {bool alternate = false}) {
-    final reply = ActiveReply(chat.id, _id());
+    final reply = ActiveReply(chat.id, _id())..inputId = chat.messages.last.id;
     _reply = reply;
     _replace(
       chat.withMessages([
@@ -4928,7 +4999,7 @@ class ChatState extends ChangeNotifier {
       final roleId = roleIdFor(chat.role, bindStore: true);
       final identity = _roleContext(chat.role, work: chat.workId != null);
       if (chat.workId != null) run.extra = await _prepareExtra(chat, identity);
-      final localDraft = chat.dshSession == null && _managedConnection;
+      final localDraft = chat.id == _openId && chat.dshSession == null && _managedConnection;
       final binding = chat.dshSession == null
           ? chat.dshWorkspace ?? _residenceFor(chat.role)
           : chat.dshWorkspace;
@@ -4942,6 +5013,7 @@ class ChatState extends ChangeNotifier {
       if (chat.workId != null) identity['workRoot'] = directory!;
       final prepared = _preparedDshDraft;
       final reserved =
+          chat.id == _openId &&
           chat.dshSession == null &&
           prepared != null &&
           identical(prepared.host, run.remote) &&
@@ -4981,6 +5053,7 @@ class ChatState extends ChangeNotifier {
       final official = _watchDsh(run.remote, session);
       if (traceDsh) developer.Timeline.instantSync('Relink/DSH follow started');
       run.chat = official;
+      _spaceSignals[chat.id]?.changed();
       if (chat.dshSession == null) {
         final displayed = conversations.firstWhere(
           (item) => item.id == chat.id,
@@ -5581,6 +5654,7 @@ class ChatState extends ChangeNotifier {
   }
 
   void _replace(Conversation chat) {
+    _spaceSignals[chat.id]?.changed();
     _conversations.value = List.unmodifiable(
       conversations.any((item) => item.id == chat.id)
           ? conversations.map((item) => item.id == chat.id ? chat : item)
@@ -5681,6 +5755,7 @@ class ChatState extends ChangeNotifier {
   void dispose() {
     commitRoleTypingSpeeds();
     _disposed = true;
+    for (final signal in _spaceSignals.values) { signal.changed(); }
     closeCloud?.call();
     if (_dshPreparing != 0) unawaited(_signalPreparation(null));
     unawaited(_actionErrors.close());

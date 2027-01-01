@@ -64,12 +64,14 @@
     "text-delta.mjs"
   ],
   "scripts": {
-    "build": "node build-headless.mjs",
+    "space:generate": "node ../tool/space_api/generate.mjs",
+    "space:check": "node ../tool/space_api/generate.mjs --check && node ../test/space_sdk_test.mjs",
+    "build": "node ../tool/space_api/generate.mjs && node build-headless.mjs",
     "media:catalog": "node build-media-catalog.mjs",
     "test:chat": "node chat-connected-test.mjs",
     "test:credentials": "node android-credentials-test.mjs",
     "test:media": "node build-media-catalog.mjs --check && node creator-accounts-test.mjs && node media-test.mjs && node media-sdk-test.mjs",
-    "test": "node replay-test.mjs && node memory-test.mjs && node memory-host-test.mjs && node file-delivery-test.mjs && node android-cua-test.mjs && node android-work-test.mjs"
+    "test": "node ../tool/space_api/generate.mjs --check && node ../test/space_sdk_test.mjs && node replay-test.mjs && node memory-test.mjs && node memory-host-test.mjs && node file-delivery-test.mjs && node android-cua-test.mjs && node android-work-test.mjs"
   },
   "dependencies": {
     "@ai-sdk/alibaba": "2.0.111",

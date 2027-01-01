@@ -229,6 +229,7 @@ class LobbyState extends State<Lobby> {
             key: ValueKey(id),
             id: id,
             library: widget.chat.spaces,
+            chat: widget.chat,
             onDrawer: _openDrawer,
             onExit: exit,
           ),

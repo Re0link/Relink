@@ -1,5 +1,8 @@
 import 'app_language.dart';
 import 'dart:convert';
+import 'dart:async';
+import 'chat_state.dart' show ChatState, SpaceApi;
+import 'space_host.g.dart';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -26,7 +29,9 @@ class SpaceScreen extends StatefulWidget {
     required this.library,
     required this.onExit,
     this.onDrawer,
+    this.chat,
   });
+  final ChatState? chat;
   final String id;
   final SpaceLibrary library;
   final VoidCallback onExit;
@@ -50,6 +55,7 @@ class _SpaceScreenState extends State<SpaceScreen> {
     super.didUpdateWidget(old);
     if (old.id != widget.id ||
         old.library != widget.library ||
+        old.chat != widget.chat ||
         (old.onDrawer == null) != (widget.onDrawer == null))
       _bindDocument();
   }
@@ -60,7 +66,8 @@ class _SpaceScreenState extends State<SpaceScreen> {
     _page = ValueListenableBuilder<int>(
       valueListenable: widget.library.version(widget.id),
       builder: (_, version, _) => SpacePage(
-        key: ValueKey((widget.library, widget.id, version)),
+        key: ValueKey((widget.library, widget.id, version, widget.chat)),
+        chat: widget.chat,
         id: widget.id,
         library: widget.library,
         onExit: () => widget.onExit(),
@@ -85,9 +92,12 @@ class SpacePage extends StatefulWidget {
     required this.library,
     required this.onExit,
     this.onDrawer,
+    this.chat,
   }) : preview = null;
+  final ChatState? chat;
   const SpacePage.preview(String html, {super.key})
     : id = 'preview',
+      chat = null,
       preview = html,
       library = null,
       onDrawer = null,
@@ -102,6 +112,43 @@ class SpacePage extends StatefulWidget {
 
 class SpacePageState extends State<SpacePage> {
   final _customNavigation = ValueNotifier(false);
+  final _events = StreamController<SpaceMap>.broadcast(sync: true);
+  late final _eventStream = _events.stream;
+  SpaceApi? _api;
+  @override
+  void initState() {
+    super.initState();
+    final owner = widget.chat;
+    final library = widget.library;
+    final id = widget.id;
+    if (owner == null || library == null || !identical(owner.spaces, library))
+      return;
+    final versions = library.version(id);
+    final version = versions.value;
+    final label = library.label(id);
+    _api = SpaceApi(
+      owner,
+      isCurrent: () =>
+          mounted &&
+          !_failed &&
+          widget.chat == owner &&
+          widget.id == id &&
+          label.value != null &&
+          versions.value == version,
+      emit: _events.add,
+      approve: (action, details, danger) async {
+        if (ModalRoute.isCurrentOf(context) != true) return false;
+        return confirmRelink(
+          context,
+          title: '「${library.title(id)}」请求$action',
+          detail: details,
+          action: danger ? '确认操作' : '允许',
+          destructive: danger,
+        );
+      },
+    );
+  }
+
   bool _failed = false;
   Object? _sample;
   late final Future<String> _document = widget.preview == null
@@ -110,6 +157,8 @@ class SpacePageState extends State<SpacePage> {
 
   @override
   void dispose() {
+    _api?.dispose();
+    _events.close();
     _customNavigation.dispose();
     super.dispose();
   }
@@ -119,9 +168,14 @@ class SpacePageState extends State<SpacePage> {
     if (method == 'ready') {
       return {
         'dark': context.dark,
+        if (_api != null) 'api': 1,
         'preview': widget.preview != null,
         'canOpenSidebar': widget.onDrawer != null,
       };
+    }
+    if (widget.preview != null &&
+        (spaceActions.containsKey(method) || method == 'unsubscribe')) {
+      throw const SpaceError('预览不访问角色和聊天');
     }
     if (widget.preview != null) {
       if (method == 'load') return _sample;
@@ -151,7 +205,11 @@ class SpacePageState extends State<SpacePage> {
         action();
         return true;
       default:
-        throw UnsupportedError(method);
+        final api = _api;
+        if (api == null) throw UnsupportedError(method);
+        if (method == 'unsubscribe' && args['stream'] is int)
+          return api.unsubscribe(args['stream'] as int);
+        return api.dispatch(method, args);
     }
   }
 
@@ -168,7 +226,9 @@ class SpacePageState extends State<SpacePage> {
             document: _document,
             sdkAsset: 'assets/spaces/sdk.js',
             onRequest: request,
+            events: _api == null ? null : _eventStream,
             onFailure: () {
+              _api?.dispose();
               if (mounted) setState(() => _failed = true);
             },
           );

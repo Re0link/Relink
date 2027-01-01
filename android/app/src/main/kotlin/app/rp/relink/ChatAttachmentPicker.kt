@@ -29,6 +29,9 @@ internal class ChatAttachmentPicker(
         val capture: File? = null, val uri: Uri? = null,
     )
 
+    private fun sourceMedia(type: String?) =
+        type?.startsWith("video/") == true || type?.startsWith("audio/") == true
+
     private var pending: Selection? = null
 
     @Suppress("DEPRECATION")
@@ -40,7 +43,12 @@ internal class ChatAttachmentPicker(
         var capture: File? = null
         try {
             val fallback = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .setType(if (source == "photos") "image/*" else "*/*")
+                .setType(when (source) {
+                    "photos" -> "image/*"
+                    "audio" -> "audio/*"
+                    "video" -> "video/*"
+                    else -> "*/*"
+                })
                 .addCategory(Intent.CATEGORY_OPENABLE)
             val intent = when (source) {
                 "camera" -> {
@@ -57,7 +65,7 @@ internal class ChatAttachmentPicker(
                         }
                 }
                 "photos" -> if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*") else fallback
-                "files" -> fallback
+                "files", "audio", "video" -> fallback
                 else -> {
                     result.error("attachment_source", "无法识别的附件来源", null)
                     return
@@ -101,7 +109,7 @@ internal class ChatAttachmentPicker(
                 val mime = when {
                     convert && bytes.firstOrNull() == 0x89.toByte() -> "image/png"
                     convert -> "image/jpeg"
-                    isImage -> type
+                    isImage || sourceMedia(type) -> type
                     else -> null
                 }
                 val displayName = if (convert) "${name.substringBeforeLast('.')}.${if (mime == "image/png") "png" else "jpg"}" else name

@@ -273,7 +273,6 @@ class _DshTimelineState extends State<DshTimeline> {
   }
 
   final _replyTimes = <String, DateTime>{};
-  final _failureTypes = Expando<ReplyFailure>();
   final _failures =
       <String, ({String request, ReplyFailure failure, DshChatRow? row})>{};
 
@@ -480,13 +479,7 @@ class _DshTimelineState extends State<DshTimeline> {
       if (local == null &&
           (row == null || widget.failures.containsKey(request)))
         return;
-      final failure = row == null
-          ? local!
-          : _failureTypes[row] ??= row.kind == 'turn-max-tokens'
-                ? ReplyFailure.limit
-                : ReplyFailure.parse(
-                    "${row.data['code']} ${row.data['message']}",
-                  );
+      final failure = row?.failureType ?? local!;
       _positions[key] = _items.length;
       _items.add((key: key, heading: false));
       _failures[key] = (request: request, failure: failure, row: row);
@@ -1902,6 +1895,7 @@ class _DshTimelineState extends State<DshTimeline> {
               key: ValueKey(rich.id),
               entry: rich,
               library: widget.choiceChat?.spaces,
+              chat: widget.choiceChat,
             ),
           )
         : rich?.modelKey != null

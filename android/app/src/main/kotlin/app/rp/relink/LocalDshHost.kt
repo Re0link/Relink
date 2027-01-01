@@ -30,7 +30,7 @@ internal object LocalDshHost {
     internal var phoneReady: ((Boolean) -> Unit)? = null
     internal var phoneActivity: ((MainActivity?) -> Unit)? = null
 
-    internal fun phoneEndpoint(address: String = "", catalog: String = "") {
+    internal fun phoneEndpoint(address: String = "", catalog: String = "", onFailure: ((Throwable) -> Unit)? = null) {
         worker.execute {
             val process = host?.process ?: return@execute
             runCatching {
@@ -38,7 +38,7 @@ internal object LocalDshHost {
                     write("phone $address $catalog\n".toByteArray())
                     flush()
                 }
-            }
+            }.onFailure { onFailure?.invoke(it) }
         }
     }
     @Volatile private var phoneOwner: Pair<Process, Int>? = null

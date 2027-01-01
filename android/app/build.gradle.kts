@@ -92,6 +92,7 @@ kotlin {
 
 dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:aidl:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.webkit:webkit:1.16.0")
     implementation("androidx.media3:media3-exoplayer:1.9.2")

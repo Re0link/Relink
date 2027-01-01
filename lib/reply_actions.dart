@@ -99,8 +99,13 @@ extension ReplyActions on ChatState {
     DshChatRow? input,
     Message? message,
     bool wholeReply = false,
+    Conversation? targetRecord,
   }) async {
-    final record = current;
+    Conversation? selected() => targetRecord == null ? current : _spaceRecord(conversation);
+    final record = selected();
+    if (targetRecord != null && !identical(record, targetRecord)) {
+      throw const DshRemoteError('message', '消息已变化，请重新选择');
+    }
     const stale = DshRemoteError('message', '消息已变化，请重新选择');
     if (record == null ||
         conversation != record.id ||
@@ -338,8 +343,8 @@ extension ReplyActions on ChatState {
           text: changed,
         );
         if (_disposed ||
-            current?.id != record.id ||
-            current?.dshSession != source.sessionId ||
+            selected()?.id != record.id ||
+            selected()?.dshSession != source.sessionId ||
             !identical(_remote, source.remote))
           throw stale;
         final loaded = _watchDsh(source.remote, session);
@@ -347,8 +352,8 @@ extension ReplyActions on ChatState {
           (state) => (state['facts'] as DshJson?)?['openState'] == 'open',
         );
         if (_disposed ||
-            current?.id != record.id ||
-            current?.dshSession != source.sessionId ||
+            selected()?.id != record.id ||
+            selected()?.dshSession != source.sessionId ||
             !identical(_remote, source.remote))
           throw stale;
       }

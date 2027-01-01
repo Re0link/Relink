@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile, copyFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -149,6 +149,13 @@ export async function apply(ctx) {
 
 if (import.meta.main) {
   const home = await mkdtemp(join(tmpdir(), 'relink-flutter-chat-'))
+  const root = join(home,'relink-media-chat')
+  await mkdir(root,{recursive:true})
+  const media = ext => join(root,'a'.repeat(32)+'.'+ext)
+  for (const ext of ['wav','mp4']) {
+    await copyFile(new URL('../test/fixtures/space/sample.'+ext,import.meta.url),media(ext))
+  }
+  await writeFile(media('png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABgAAAAUCAIAAAAY12rUAAAAKElEQVR4nGNUXfuSgRqAiSqmMIwaRAwYDWzCYDSMCIPRMCIMBl8YAQBSnAHjZZ476wAAAABJRU5ErkJggg==','base64'))
   const profile = join(home, 'profiles', 'relink')
   await mkdir(profile, { recursive: true })
   await writeFile(join(profile, 'cordis.patch.yml'), [
@@ -160,7 +167,7 @@ if (import.meta.main) {
   ].join('\n'))
   const host = spawn(process.execPath, [fileURLToPath(new URL('./local-host.mjs', import.meta.url))], {
     cwd: home, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'],
-    env: { ...process.env, DSH_HOME: home, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: home, CODEX_HOME: home },
+    env: { ...process.env, DSH_HOME: home, RELINK_MEDIA_ROOT:join(home,'relink-media'), HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: home, CODEX_HOME: home },
   })
   const closed = once(host, 'close')
   try {

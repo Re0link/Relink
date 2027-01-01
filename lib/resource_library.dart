@@ -264,6 +264,7 @@ class _ResourceLibraryPageState extends State<ResourceLibraryPage> {
           (ctx) => SpaceScreen(
             id: r.id,
             library: widget.chat.spaces,
+            chat: widget.chat,
             onExit: () => Navigator.pop(ctx),
           ),
         ),

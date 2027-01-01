@@ -5,7 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:dartssh2/dartssh2.dart';
 
 class CloudFailure implements Exception {
-  const CloudFailure(this.message);
+  const CloudFailure(this.message, [this.reason = 'failed']);
+  final String reason;
   final String message;
   @override
   String toString() => message;
@@ -101,8 +102,9 @@ exec sh "$dir/cloud-install.sh" "$rev"
     Stream<String> lines,
     StreamSink<Uint8List> input,
     Future<Uint8List?> Function() loadBundle,
-    void Function(String) progress,
-  ) async {
+    void Function(String) progress, {
+    void Function(String)? diagnostic,
+  }) async {
     Map<String, dynamic>? reply;
     var sent = false;
     await for (final line in lines) {
@@ -111,20 +113,34 @@ exec sh "$dir/cloud-install.sh" "$rev"
         sent = true;
         // 重连只传打包时生成的摘要。只有持有安装锁的服务器请求上传时才读取整个压缩包。
         if (line == 'upload') {
+          diagnostic?.call('cloudUpload');
           progress('上传安装包');
           final bundle = await loadBundle();
           if (bundle == null || bundle.isEmpty)
             throw const CloudFailure('缺少云端安装包');
           input.add(bundle);
         } else {
+          diagnostic?.call('cloudReuse');
           progress('连接已安装的服务');
         }
         await input.close();
       }
-      if (line == 'runtime') progress('下载并校验 Node.js');
-      if (line == 'dependencies') progress('安装云端依赖');
-      if (line == 'start') progress('启动云端 DSH');
-      if (line == 'fallback') progress('更新失败，继续使用原版本');
+      if (line == 'runtime') {
+        diagnostic?.call('cloudRuntime');
+        progress('下载并校验 Node.js');
+      }
+      if (line == 'dependencies') {
+        diagnostic?.call('cloudDependencies');
+        progress('安装云端依赖');
+      }
+      if (line == 'start') {
+        diagnostic?.call('cloudStart');
+        progress('启动云端 DSH');
+      }
+      if (line == 'fallback') {
+        diagnostic?.call('cloudFallback');
+        progress('更新失败，继续使用原版本');
+      }
       if (line.startsWith('{"revision":')) {
         reply = jsonDecode(line) as Map<String, dynamic>;
       }
@@ -141,11 +157,13 @@ exec sh "$dir/cloud-install.sh" "$rev"
     required Future<bool> Function(String) trust,
     required void Function(String) progress,
     String? privateKey,
+    void Function(String)? diagnostic,
   }) async {
     final command = deploymentCommand(revision);
     final keys = privateKey == null
         ? null
         : SSHKeyPair.fromPem(privateKey, password.isEmpty ? null : password);
+    diagnostic?.call('cloudSsh');
     progress('连接 SSH');
     String? fingerprint;
     CloudFailure? refusal;
@@ -154,6 +172,7 @@ exec sh "$dir/cloud-install.sh" "$rev"
       endpoint.port,
       timeout: const Duration(seconds: 15),
     );
+    diagnostic?.call('cloudAuth');
     final client = SSHClient(
       socket,
       username: endpoint.user,
@@ -164,11 +183,14 @@ exec sh "$dir/cloud-install.sh" "$rev"
             'SHA256:' +
             base64.encode(sha256.convert(blob).bytes).replaceAll('=', '');
         if (knownKey != null && knownKey != value) {
-          refusal = const CloudFailure('主机指纹已变化，已停止连接。请先向服务器管理员核对');
+          refusal = const CloudFailure(
+            '主机指纹已变化，已停止连接。请先向服务器管理员核对',
+            'fingerprint',
+          );
           return false;
         }
         if (knownKey == null && !await trust(value)) {
-          refusal = const CloudFailure('没有确认主机身份，连接已取消');
+          refusal = const CloudFailure('没有确认主机身份，连接已取消', 'cancelled');
           return false;
         }
         fingerprint = value;
@@ -181,6 +203,7 @@ exec sh "$dir/cloud-install.sh" "$rev"
     try {
       await client.authenticated;
       if (fingerprint == null) throw const CloudFailure('未验证主机身份');
+      diagnostic?.call('cloudCheck');
       progress('检查系统和已安装版本');
       final session = await client.execute(command);
       final errors = session.stderr.drain<void>();
@@ -192,6 +215,7 @@ exec sh "$dir/cloud-install.sh" "$rev"
         session.stdin,
         loadBundle,
         progress,
+        diagnostic: diagnostic,
       );
       await Future.wait<void>([
         response.then<void>((_) {}),
@@ -201,11 +225,17 @@ exec sh "$dir/cloud-install.sh" "$rev"
       final reply = await response;
       switch (session.exitCode) {
         case 20:
-          throw const CloudFailure('需要 Linux x64 或 ARM64，使用 glibc');
+          throw const CloudFailure(
+            '需要 Linux x64 或 ARM64，使用 glibc',
+            'unsupported',
+          );
         case 21:
-          throw const CloudFailure('主机缺少 curl、xz、tar、flock 或 sha256sum');
+          throw const CloudFailure(
+            '主机缺少 curl、xz、tar、flock 或 sha256sum',
+            'dependency',
+          );
         case 22:
-          throw const CloudFailure('云端任务运行中，请在任务结束后重新连接');
+          throw const CloudFailure('云端任务运行中，请在任务结束后重新连接', 'busy');
       }
       if (session.exitCode != 0 || reply == null) {
         throw const CloudFailure(
@@ -222,6 +252,7 @@ exec sh "$dir/cloud-install.sh" "$rev"
           url.userInfo.isNotEmpty) {
         throw const CloudFailure('云端服务返回了无效的本机地址');
       }
+      diagnostic?.call('cloudForward');
       final forward = await client.forwardLocalPort('127.0.0.1', url.port);
       return CloudTunnel._(
         client,

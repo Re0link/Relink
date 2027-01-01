@@ -8,6 +8,7 @@ import 'dart:typed_data' show BytesBuilder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'app_diagnostics.dart';
 import 'chat_attachment.dart';
 import 'dsh_plan.dart';
 import 'sticker_message.dart';
@@ -1096,7 +1097,7 @@ class DshRemote {
       queryParameters: {
         'sessionId': sessionId,
         'name': file.name,
-        if (file.mediaType case final type?) 'mediaType': type,
+        if (file.image) 'mediaType': file.mediaType!,
       },
     );
     final request = await transport.http.postUrl(url).timeout(_connectTimeout);
@@ -1142,6 +1143,39 @@ class DshRemote {
       }
       yield data;
     } while(offset < size);
+  }
+
+  Stream<List<int>> messageBytes(
+    String session,
+    int seq,
+    String requestId,
+    int index,
+  ) => _originalBytes(
+    _transport.origin.replace(
+      path: '/api/relinkMessageActions/attachment',
+      queryParameters: {
+        'sessionId': session,
+        'seq': '$seq',
+        'requestId': requestId,
+        'index': '$index',
+      },
+    ),
+  );
+
+  Stream<List<int>> generatedOriginal(String id) =>
+      _originalBytes(Uri.parse(generatedMedia(id).url));
+
+  Stream<List<int>> _originalBytes(Uri uri) async* {
+    _ensureOpen();
+    final request = await _transport.http.getUrl(uri).timeout(_connectTimeout);
+    request.followRedirects = false;
+    _transport.headers.forEach(request.headers.set);
+    final response = await request.close().timeout(_requestTimeout);
+    if (response.statusCode != HttpStatus.ok) {
+      await response.listen(null).cancel();
+      throw const DshRemoteError('media', '原件不可用');
+    }
+    yield* response.timeout(_requestTimeout);
   }
 
   Future<Uint8List> attachmentImage(
@@ -1485,6 +1519,42 @@ class DshRemote {
           as Map<String, Object?>?) ??
       const {};
 
+  static void _reportFailure(String method, Object error) {
+    if (error is DshRemoteError &&
+        const {'cancelled', 'poll-reset'}.contains(error.code)) return;
+    final stage = switch (method) {
+      'relinkChat/send' => 'chatSend',
+      'relinkChat/read' => 'chatRead',
+      _ => switch (method.split('/').first) {
+        'relinkChat' || 'relinkMessageActions' => 'chat',
+        'relinkConversation' => 'conversation',
+        'session' || 'permission' || 'permissionPresets' => 'session',
+        'models' || 'model' || 'llm' || 'relinkModels' => 'model',
+        'pluginManager' || 'relinkFeatures' || 'relinkRich' => 'plugin',
+        'relinkVoice' || 'audio' => 'voice',
+        'relinkCua' => 'phone',
+        'relinkMedia' || 'image' || 'relinkStickers' || 'relinkCoDraw' => 'media',
+        'relinkFiles' || 'workspace' => 'workspace',
+        'account' || 'credentials' => 'account',
+        'relinkMemory' => 'memory',
+        'settings' => 'settings',
+        'relinkTools' || 'mcpManager' || 'connectors' || 'relinkConnectors' || 'connectorAccounts' => 'tool',
+        'stream' => 'stream',
+        _ => 'rpc',
+      },
+    };
+    final code = switch (error) {
+      DshRemoteError(code: 'http/401' || 'http/403') => 'auth',
+      DshRemoteError(code: 'http/429') => 'rate',
+      DshRemoteError(:final code) when code.startsWith('http/5') => 'server',
+      DshRemoteError(:final code) when code.startsWith('http/4') => 'client',
+      DshRemoteError(:final code) when const {'timeout', 'protocol', 'connection', 'busy', 'permission'}.contains(code) => code,
+      DshRemoteError() => 'failed',
+      _ => AppDiagnostics.reason(error),
+    };
+    AppDiagnostics.record(stage, code);
+  }
+
   Future<Object?> _invoke(
     String method,
     Map<String, Object?> args, {
@@ -1505,83 +1575,92 @@ class DshRemote {
     }
     _ensureOpen();
     final transport = _transport;
-    final traceSend = traceDsh && method == 'relinkChat/send';
-    if (traceSend) developer.Timeline.instantSync('Relink/DSH submit connect');
-    final rpcId = _id();
-    // A parked read holds its HTTP socket until the next change. Give reads
-    // their own pool so a prepared draft leaves its command socket idle for Send.
-    final client = longPoll
-        ? (_pollHttp ??= (HttpClient()..connectionTimeout = _connectTimeout))
-        : transport.http;
-    HttpClientRequest? activeRequest;
+    final reset = longPoll ? pollReset : null;
     var stopped = false;
-    if (cancelled != null) {
-      unawaited(
-        cancelled.then((_) {
-          stopped = true;
-          activeRequest?.abort(const DshRemoteError('cancelled', '语音已取消'));
+    try {
+      final traceSend = traceDsh && method == 'relinkChat/send';
+      if (traceSend) developer.Timeline.instantSync('Relink/DSH submit connect');
+      final rpcId = _id();
+      // A parked read holds its HTTP socket until the next change. Give reads
+      // their own pool so a prepared draft leaves its command socket idle for Send.
+      final client = longPoll
+          ? (_pollHttp ??= (HttpClient()..connectionTimeout = _connectTimeout))
+          : transport.http;
+      HttpClientRequest? activeRequest;
+      if (cancelled != null) {
+        unawaited(
+          cancelled.then((_) {
+            stopped = true;
+            activeRequest?.abort(const DshRemoteError('cancelled', '语音已取消'));
+          }),
+        );
+      }
+      final request = await client
+          .postUrl(transport.origin.resolve('/api/$method'))
+          .timeout(_connectTimeout);
+      if (stopped) {
+        request.done.ignore();
+        request.abort();
+        throw const DshRemoteError('cancelled', '语音已取消');
+      }
+      if (cancelled != null) activeRequest = request;
+      if (traceSend)
+        developer.Timeline.instantSync('Relink/DSH submit connected');
+      request.followRedirects = false;
+      transport.headers.forEach(request.headers.set);
+      request.headers.contentType = ContentType.json;
+      request.write(
+        jsonEncode({
+          'type': 'client-request',
+          'rpcId': rpcId,
+          'method': method,
+          'payload': {'args': args},
         }),
       );
+      if (traceSend) developer.Timeline.instantSync('Relink/DSH submit flush');
+      final HttpClientResponse response;
+      try {
+        response = await request.close().timeout(
+          timeout,
+          onTimeout: () {
+            request.abort();
+            throw const DshRemoteError('timeout', 'DSH 响应超时');
+          },
+        );
+      } finally {
+        activeRequest = null;
+      }
+      if (response.statusCode != HttpStatus.ok) {
+        await response.drain<void>().timeout(_requestTimeout);
+        throw DshRemoteError(
+          'http/${response.statusCode}',
+          'DSH 返回 HTTP ${response.statusCode}',
+        );
+      }
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_requestTimeout);
+      final envelope = traceDsh && method == 'relinkChat/read'
+          ? developer.Timeline.timeSync(
+              'Relink/DSH decode',
+              () => _decode(body),
+              arguments: {'chars': body.length},
+            )
+          : _decode(body);
+      if (envelope['type'] != 'server-response' || envelope['rpcId'] != rpcId) {
+        throw const DshRemoteError('protocol', 'DSH 返回了无法识别的响应');
+      }
+      final result = envelope['result'] as Map<String, Object?>;
+      if (result['ok'] != true) throw DshRemoteError.fromJson(result['error']);
+      return result['value'];
+    } catch (error) {
+      if (!_closed && !stopped && identical(transport, _transport) &&
+          (reset == null || identical(reset, pollReset))) {
+        _reportFailure(method, error);
+      }
+      rethrow;
     }
-    final request = await client
-        .postUrl(transport.origin.resolve('/api/$method'))
-        .timeout(_connectTimeout);
-    if (stopped) {
-      request.done.ignore();
-      request.abort();
-      throw const DshRemoteError('cancelled', '语音已取消');
-    }
-    if (cancelled != null) activeRequest = request;
-    if (traceSend)
-      developer.Timeline.instantSync('Relink/DSH submit connected');
-    request.followRedirects = false;
-    transport.headers.forEach(request.headers.set);
-    request.headers.contentType = ContentType.json;
-    request.write(
-      jsonEncode({
-        'type': 'client-request',
-        'rpcId': rpcId,
-        'method': method,
-        'payload': {'args': args},
-      }),
-    );
-    if (traceSend) developer.Timeline.instantSync('Relink/DSH submit flush');
-    final HttpClientResponse response;
-    try {
-      response = await request.close().timeout(
-        timeout,
-        onTimeout: () {
-          request.abort();
-          throw const DshRemoteError('timeout', 'DSH 响应超时');
-        },
-      );
-    } finally {
-      activeRequest = null;
-    }
-    if (response.statusCode != HttpStatus.ok) {
-      await response.drain<void>().timeout(_requestTimeout);
-      throw DshRemoteError(
-        'http/${response.statusCode}',
-        'DSH 返回 HTTP ${response.statusCode}',
-      );
-    }
-    final body = await response
-        .transform(utf8.decoder)
-        .join()
-        .timeout(_requestTimeout);
-    final envelope = traceDsh && method == 'relinkChat/read'
-        ? developer.Timeline.timeSync(
-            'Relink/DSH decode',
-            () => _decode(body),
-            arguments: {'chars': body.length},
-          )
-        : _decode(body);
-    if (envelope['type'] != 'server-response' || envelope['rpcId'] != rpcId) {
-      throw const DshRemoteError('protocol', 'DSH 返回了无法识别的响应');
-    }
-    final result = envelope['result'] as Map<String, Object?>;
-    if (result['ok'] != true) throw DshRemoteError.fromJson(result['error']);
-    return result['value'];
   }
 
   String _id() =>

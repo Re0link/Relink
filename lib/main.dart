@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'app_diagnostics.dart';
 import 'app_language.dart';
 import 'app_branding.dart';
 import 'app_update.dart';
@@ -25,7 +26,18 @@ import 'space_library.dart';
 import 'user_profile.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  final report = FlutterError.onError;
+  FlutterError.onError = (details) {
+    AppDiagnostics.record('framework', AppDiagnostics.reason(details.exception));
+    report?.call(details);
+  };
+  final dispatcher = binding.platformDispatcher;
+  final unhandled = dispatcher.onError;
+  dispatcher.onError = (error, stack) {
+    AppDiagnostics.record('async', AppDiagnostics.reason(error));
+    return unhandled?.call(error, stack) ?? false;
+  };
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks([
       'ZCOOL KuaiLe',

@@ -12,6 +12,7 @@ internal class PhoneScreen private constructor(
     private val local: VirtualDisplay?,
     private val remote: IPhoneDriver?,
 ) {
+    val remoteDisplay get() = remote != null
     @Volatile private var closed = false
     @Volatile var surface: Surface? = initial
         @Synchronized set(value) {

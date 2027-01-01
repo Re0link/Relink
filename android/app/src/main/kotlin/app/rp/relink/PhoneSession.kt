@@ -13,6 +13,7 @@ internal class PhoneSession(
     private val callbacks: (PhoneScreen) -> IPhoneDisplay,
     private val attach: (PhoneScreen) -> Unit,
     private val detach: (PhoneScreen) -> Unit,
+    private val trace: DshDiagnostics.PhoneAttempt? = null,
 ) : AutoCloseable {
     private class Active(val screen: PhoneScreen) {
         val capture = PhoneCapture(screen)
@@ -23,13 +24,22 @@ internal class PhoneSession(
 
     @Synchronized fun open() {
         check(!closed && active == null && authorized())
-        val screen = PhoneScreen.create(displays, surface, driver)
+        trace?.mark("display_start")
+        val screen = try {
+            PhoneScreen.create(displays, surface, driver)
+        } catch (e: Exception) {
+            trace?.mark("display_failed", true, e)
+            throw e
+        }
         try {
             val display = callbacks(screen)
+            trace?.mark("automation_start remoteDisplay=${screen.remoteDisplay}")
             driver.open(screen.display.displayId, catalog, display)
             active = Active(screen)
             attach(screen)
+            trace?.mark("automation_ready")
         } catch (e: Exception) {
+            trace?.mark("automation_failed", true, e)
             active = null
             runCatching { driver.close() }
             runCatching { screen.release() }

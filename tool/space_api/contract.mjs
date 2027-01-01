@@ -1,0 +1,73 @@
+const role = {roleId:'id'}
+const chat = {chatId:'id'}
+const message = {...chat, messageId:'id'}
+const original = {...message,index:'index'}
+const write = {requestId:'key'}
+const page = {before:'id?',limit:'limit?'}
+const fields = {name:'name?',description:'body?',opening:'body?',category:'name?'}
+export const types = {
+  Role: {id:'id', name:'string', category:'string', mode:'mode', builtIn:'bool'},
+  Profile: {role:'Role',description:'string',opening:'string'},
+  Chat: {id:'id',roleId:'id',title:'string',pinned:'bool'},
+  Media: {index:'index',name:'string',mime:'string',kind:'mediaKind',size:'size?'},
+  Picked: {handle:'id?',name:'string?',mime:'string?',size:'size?'},
+  Transfer: {handle:'id',mime:'string'},
+  Chunk: {done:'bool',data:'chunk?'},
+  Message: {attachments:'Media[]?',id:'id',sender:'sender',text:'string',kind:'string',time:'string?',pending:'bool'},
+  History: {items:'Message[]', next:'id?',cursor:'id',busy:'bool', live:'string?'},
+  Change: {kind:'event',chatId:'id',messageId:'id?',text:'string?',requestId:'key?'},
+  Sent: {requestId:'key',messageId:'id'},
+  Roles: {items:'Role[]',next:'id?'},
+  Chats: {items:'Chat[]',next:'id?'},
+  Picture: {dataUrl:'string?'},
+  Status: {busy:'bool',online:'bool',requestId:'key?'},
+}
+export const primitives = {
+  index:{type:'integer',min:0,max:10000},size:{type:'integer',min:0},
+  filename:{type:'string',min:1,max:180},mime:{type:'string',min:1,max:120},
+  chunk:{type:'string',max:131072},source:['photos','camera','files','audio','video'],
+  mediaKind:['image','audio','video','file'],
+  string:{type:'string'},bool:{type:'boolean'},
+  id:{type:'string',min:1,max:1024}, key:{type:'string',min:1,max:100},
+  name:{type:'string',min:1,max:64},body:{type:'string',max:32000},
+  text:{type:'string',min:1,max:32000},limit:{type:'integer',min:1,max:50},
+  sender:['user','assistant'],mode:['assistant','companion'],picture:['avatar','cover'],
+  event:['append','replace','refresh','done','stopped','failed','removed'],
+}
+export const methods = [
+  ['roles.list','角色名单',page,'Roles','列出角色名称、分组和回复模式'],
+  ['roles.groups','角色名单',{},'string[]','读取角色分组'],
+  ['roles.createGroup','新建角色分组',{...write,name:'name'},'bool','新建分组'],
+  ['roles.renameGroup','重命名角色分组',{...write,group:'name',name:'name'},'bool','重命名分组并更新所属角色'],
+  ['roles.moveGroup','移动角色分组',{...write,group:'name',target:'name'},'bool','移动分组到目标分组原来的位置'],
+  ['roles.deleteGroup','删除角色分组',{...write,group:'name'},'bool','取消所属角色的分组，保留角色'],
+  ['roles.get','角色资料',role,'Profile','读取人设与开场白原稿'],
+  ['roles.image','角色图片',{...role,kind:'picture'},'Picture','按需读取头像或封面，没有图片时返回空对象'],
+  ['roles.create','新建角色',{...write,...fields,name:'name'},'Role','新建角色，不切换当前聊天'],
+  ['roles.update','修改角色',{...write,...role,...fields},'Role','只提交要改的资料字段，至少一项'],
+  ['roles.setMode','切换回复模式',{...write,...role,mode:'mode'},'Role','设置助手或拟人回复模式'],
+  ['roles.delete','删除角色',{...write,...role},'bool','删除自建角色及关联聊天、记忆与表情包'],
+  ['chats.list','会话目录',{...role,...page},'Chats','列出该角色的普通聊天，排除创造工作区'],
+  ['chats.get','会话目录',chat,'Chat','查看会话标题和置顶状态'],
+  ['chats.create','创建会话',{...write,...role,title:'name?'},'Chat','单独创建普通会话，不切换主聊天'],
+  ['chats.rename','重命名会话',{...write,...chat,title:'name'},'Chat','修改会话标题'],
+  ['chats.pin','设置置顶',{...write,...chat,pinned:'bool'},'Chat','设置会话置顶状态'],
+  ['chats.delete','删除会话',{...write,...chat},'bool','删除指定聊天及其记录'],
+  ['media.pick','选择附件',{...write,source:'source'},'Picked','打开系统选择器。取消返回空对象，成功返回本页临时句柄'],
+  ['media.upload','暂存网页附件',{name:'filename?',mime:'mime?',handle:'id?',data:'chunk',last:'bool'},'Picked','暂存空间生成的 Blob，返回可发送的临时句柄','upload'],
+  ['media.preview','预览所选附件',{handle:'id'},'Transfer','读取本页已选附件','download'],
+  ['media.read','读取聊天原件',original,'Transfer','按历史消息和附件序号读取原件，返回 Blob','download'],
+  ['media.save','另存聊天原件',{...write,...original},'bool','通过系统对话框保存原件，取消返回 false'],
+  ['media.next','读取附件分块',{handle:'id'},'Chunk','由 SDK 自动分块读取','internal'],
+  ['media.release','释放附件',{handle:'id'},'bool','丢弃未发送的临时附件或关闭读取'],
+  ['chat.history','聊天记录',{...chat,...page},'History','读取一页可见消息，按时间正序返回。附带原件索引，按需加载'],
+  ['chat.status','聊天记录',chat,'Status','查询连接和生成状态'],
+  ['chat.watch','聊天记录',{...chat,cursor:'id?'},'Change','订阅该会话，第二个参数为回调，await 后得到取消函数','stream'],
+  ['chat.send','发送消息',{...write,...chat,text:'body?',attachments:'id[]?'},'Sent','发送文字或临时附件句柄，可同时发送，成功后句柄失效'],
+  ['chat.stop','停止回复',{...chat,requestId:'key'},'bool','用发送时的 requestId 停止本页发起的生成'],
+  ['chat.retry','重新生成',{...write,...message},'Sent','从指定用户消息重生成，移除后续消息'],
+  ['chat.editInput','修改并重发',{...write,...message,text:'body',attachments:'id[]?'},'Sent','修改输入再生成。省略附件保留原附件，空数组移除，传句柄则替换'],
+  ['chat.editReply','修改回复',{...write,...message,text:'text'},'bool','修改指定文字回复'],
+  ['chat.deleteReply','删除回复',{...write,...message},'bool','删除指定回复'],
+  ['chat.branch','创建分支',{...write,...message},'Chat','在指定回复处创建独立会话'],
+]

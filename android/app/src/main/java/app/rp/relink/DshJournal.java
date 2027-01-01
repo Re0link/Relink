@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayDeque;
 import java.util.Locale;
+import java.util.LinkedHashMap;
 
 final class DshJournal {
     static final int LIMIT = 96 * 1024;
@@ -17,6 +18,25 @@ final class DshJournal {
     private final ArrayDeque<String> memory = new ArrayDeque<>();
     private String recentFailure;
     private boolean missed;
+    private final LinkedHashMap<String, Sample> samples = new LinkedHashMap<>();
+
+    private static final class Sample {
+        final long start;
+        int suppressed;
+        Sample(long start) { this.start = start; }
+    }
+
+    synchronized void sample(String key, String event, boolean failed, long now) {
+        Sample last = samples.get(key);
+        if (last != null && now - last.start < 60000) {
+            last.suppressed++;
+            return;
+        }
+        if (last == null && samples.size() == 64) samples.remove(samples.keySet().iterator().next());
+        samples.put(key, new Sample(now));
+        String suffix = last != null && last.suppressed > 0 ? " priorRepeats=" + last.suppressed : "";
+        record(event + suffix, failed);
+    }
 
     DshJournal(File root) {
         current = new File(root, "events.log");
@@ -90,8 +110,13 @@ final class DshJournal {
     }
 
     synchronized String report() {
-        return "\n[last failure]\n" + (recentFailure != null ? recentFailure : tail(failure, FAILURE_LIMIT))
-                + "\n[events / unix ms]\n" + tail(previous, LIMIT) + tail(current, LIMIT)
+        StringBuilder counts = new StringBuilder();
+        samples.forEach((key, sample) -> {
+            if (sample.suppressed > 0) counts.append(key).append(" repeats=").append(sample.suppressed).append('\n');
+        });
+        return (counts.length() == 0 ? "" : "\n[recent repeats]\n" + counts)
+                + "\n[last failure]\n" + (recentFailure != null ? recentFailure : tail(failure, FAILURE_LIMIT))
+                + "\n[events / unix ms]\n" + tail(previous, missed ? LIMIT / 2 : LIMIT) + tail(current, LIMIT)
                 + (missed ? "\n[incomplete disk log / memory]\n" + String.join("", memory) : "");
     }
 }

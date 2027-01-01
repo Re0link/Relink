@@ -4,6 +4,8 @@ import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 
+import 'app_diagnostics.dart';
+import 'reply_failure.dart';
 import 'chat_attachment.dart';
 import 'chat_display.dart';
 import 'companion_reply.dart';
@@ -78,6 +80,10 @@ class DshChatRow {
   String get kind => node['kind'] as String;
   bool get visible => node['visibility'] == 'visible';
   DshJson get data => node['data'] as DshJson;
+  static final _failureTypes = Expando<ReplyFailure>();
+  ReplyFailure get failureType => _failureTypes[this] ??= kind == 'turn-max-tokens'
+      ? ReplyFailure.limit
+      : ReplyFailure.parse("${data['code']} ${data['message']}");
   String? get inputRequestId =>
       (data['source'] as DshJson?)?['rpcId'] as String?;
   int? get turn => data['turn'] as int?;
@@ -244,6 +250,9 @@ class DshChatNodes {
   }
 
   Stream<String> get portraitReactions => _reactions.stream;
+  StreamController<({DshChatRow row, String text, bool append})>? _visibleText;
+  Stream<({DshChatRow row, String text, bool append})> get visibleText =>
+      (_visibleText ??= StreamController.broadcast(sync: true)).stream;
   final order = ValueNotifier<List<String>>(const []);
   final assistantFlow = ValueNotifier<List<DshFlowEntry>?>(null);
   final _flowGroups = <String, ValueNotifier<DshJson?>>{};
@@ -598,6 +607,9 @@ class DshChatNodes {
       if (row.kind == 'turn-error' || row.kind == 'turn-max-tokens') {
         if (row.processTurn case final turn? when row.visible) {
           _turnFailures[turn] = row;
+          if (!compareRetained && previous?.kind != row.kind) {
+            AppDiagnostics.record('reply', row.failureType.name);
+          }
         }
       }
       if (row.kind == 'compaction') {
@@ -615,6 +627,22 @@ class DshChatNodes {
       source.value = row;
       if (row.kind == 'assistant-step') {
         _updateCompanionBubbles(row, value, previous);
+        // A space receives only the changed visible text. Ignore reasoning and
+        // avoid joining the full prefix for each token (space delta test).
+        final output = _visibleText;
+        if (output != null && output.hasListener && row.visible &&
+            (row.live || previous?.live == true)) {
+          final parts = previous == null || compareRetained ||
+              previous.data['blocks'] is! List || row.data['blocks'] is! List
+              ? null : _companionTextSuffix(value, previous);
+          if (parts == null) {
+            if (row.text != (previous?.text ?? '') && (row.live || !compareRetained)) {
+              output.add((row:row,text:row.text,append:false));
+            }
+          } else if (parts.isNotEmpty) {
+            output.add((row:row,text:parts.join(),append:true));
+          }
+        }
       }
       if (_assistantSurfaceVisibility[key] case final visibility?) {
         visibility.value = _hasAssistantSurface(row);
@@ -891,6 +919,7 @@ class DshChatNodes {
 
   void dispose() {
     _reactions.close();
+    _visibleText?.close();
     for (final source in _badges.values) {
       source.dispose();
     }

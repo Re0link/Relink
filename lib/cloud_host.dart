@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart'
     show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_diagnostics.dart';
 import 'chat_state.dart';
 import 'cloud_models.dart';
 import 'cloud_login.dart';
@@ -76,6 +77,21 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
     CloudTunnel? tunnel;
     ChatState? chat;
     CloudLink? link;
+    final timer = Stopwatch()..start();
+    var stage = 'cloudLogin';
+    void track(String next) {
+      stage = next;
+      AppDiagnostics.record(
+        stage,
+        switch (next) {
+          'cloudFallback' => 'failed',
+          'cloudReady' => 'ok',
+          _ => 'started',
+        },
+        ms: timer.elapsedMilliseconds,
+      );
+    }
+
     try {
       final knownKey = await prefs.getString(pin);
       final reuse = key == null && password.isEmpty ? savedLogin : null;
@@ -83,6 +99,7 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
           ? password
           : await reuse.unlock(owner, endpoint, knownKey);
       if (key == null && secret.isEmpty) throw const CloudFailure('请输入 SSH 密码');
+      track('cloudBundle');
       final revision = await workspaceChannel.invokeMethod<String>(
         'cloudRevision',
       );
@@ -97,9 +114,11 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
         knownKey: knownKey,
         trust: trust,
         progress: progress,
+        diagnostic: track,
       );
       if (_closed || parent.existingRoleId(role) != owner)
         throw const CloudFailure('角色已变更');
+      track('cloudSession');
       await prefs.setString(pin, tunnel.fingerprint);
       final loginSaved =
           reuse != null ||
@@ -149,6 +168,7 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
       );
       progress('读取云端会话');
       await chat.connectDsh(tunnel.invitation.toString());
+      track('cloudSync');
       progress('同步模型和凭证');
       if (_closed || parent.localDshConnection != local)
         throw const CloudFailure('本机服务已变更，请重试');
@@ -157,6 +177,7 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
       if (_closed || parent.existingRoleId(role) != owner || link.closed)
         throw const CloudFailure('连接已断开');
       value = link;
+      track('cloudReady');
       unawaited(
         tunnel.done.then(
           (_) => _lost(link!),
@@ -164,7 +185,11 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
         ),
       );
       return loginSaved;
-    } catch (_) {
+    } catch (error) {
+      final reason = error is CloudFailure
+          ? error.reason
+          : AppDiagnostics.reason(error);
+      AppDiagnostics.record(stage, reason, ms: timer.elapsedMilliseconds);
       if (link != null) {
         link.close();
       } else {
@@ -178,7 +203,10 @@ class CloudHosts extends ValueNotifier<CloudLink?> {
   }
 
   void _lost(CloudLink link) {
-    if (!_closed && value == link) disconnect();
+    if (!_closed && value == link) {
+      AppDiagnostics.record('cloudLost', 'connection');
+      disconnect();
+    }
   }
 
   void disconnect() {

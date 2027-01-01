@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import 'controls.dart';
+import 'chat_state.dart' show ChatState;
 import 'lobby_tab.dart';
 import 'plugin_web_surface.dart';
 import 'rich_message.dart';
@@ -33,7 +34,13 @@ Future<Uint8List?> _thumbnail(SpaceLibrary library, String id, int version) {
 }
 
 class SpaceBubble extends StatelessWidget {
-  const SpaceBubble({super.key, required this.entry, required this.library});
+  const SpaceBubble({
+    super.key,
+    required this.entry,
+    required this.library,
+    this.chat,
+  });
+  final ChatState? chat;
   final RichMessage entry;
   final SpaceLibrary? library;
 
@@ -45,6 +52,7 @@ class SpaceBubble extends StatelessWidget {
         (ctx) => SpaceScreen(
           id: entry.id,
           library: library,
+          chat: chat,
           onExit: () => Navigator.pop(ctx),
         ),
       ),
@@ -59,7 +67,8 @@ class SpaceBubble extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: store.label(id),
       builder: (context, label, _) {
-        if (label == null) return Text(uiLabel(context, '{0} · 空间已移除', [entry.title]));
+        if (label == null)
+          return Text(uiLabel(context, '{0} · 空间已移除', [entry.title]));
         final icon = label.icon;
         final ink =
             DefaultTextStyle.of(context).style.color ?? context.foreground;

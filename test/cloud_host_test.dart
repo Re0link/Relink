@@ -178,6 +178,7 @@ void main() {
           expect(bytes, [1, 2, 3]);
           writes++;
         });
+        final stages = <String>[];
         final reply = await CloudTunnel.deploymentReply(
           Stream.fromIterable([signal, '{"revision":"test"}']),
           input.sink,
@@ -186,7 +187,9 @@ void main() {
             return Uint8List.fromList([1, 2, 3]);
           },
           (_) {},
+          diagnostic: stages.add,
         );
+        expect(stages, [signal == 'ready' ? 'cloudReuse' : 'cloudUpload']);
         expect(reply?['revision'], 'test');
       }
 

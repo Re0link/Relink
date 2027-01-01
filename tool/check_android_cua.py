@@ -14,7 +14,7 @@ PACKAGE = 'app.rp.preview.flutterdev'
 def check_release(apk, aapt):
     manifest = subprocess.check_output(
         [aapt, 'dump', 'xmltree', apk, 'AndroidManifest.xml'], encoding='utf-8')
-    for value in ('app.rp.relink.RelinkApplication', 'rikka.shizuku.ShizukuProvider',
+    for value in ('app.rp.relink.RelinkApplication', 'app.rp.relink.PhoneProvider',
                   'com.relink.app.shizuku', 'moe.shizuku.privileged.api'):
         if f'"{value}"' not in manifest:
             raise RuntimeError(f'Missing phone integration in release manifest: {value}')
@@ -25,6 +25,9 @@ def check_release(apk, aapt):
         dex = b''.join(package.read(p) for p in package.namelist() if p.endswith('.dex'))
         if b'Lapp/rp/relink/PhoneDriver;' not in dex or b'relink/phone' not in dex:
             raise RuntimeError('Missing phone driver or channel in release')
+        if (b'Lapp/rp/relink/PhoneProvider;' not in dex or b'Lapp/rp/relink/PhoneCompatMain;' not in dex
+                or b'relink.phone' not in dex or b'compat_start' not in dex):
+            raise RuntimeError('Missing Shizuku compatibility startup in release')
         if ('CuaProbe' in manifest or b'Lapp/rp/relink/CuaProbe;' in dex
                 or 'assets/cua-probe.mjs' in package.namelist()):
             raise RuntimeError('Debug phone probe present in release')

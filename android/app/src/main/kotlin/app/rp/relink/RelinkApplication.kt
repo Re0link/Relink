@@ -61,6 +61,7 @@ private class PhoneLink(private val app: Application) {
     private var pending = false
     private var denied = false
     private var failed = false
+    private var lastStep = "off"
     private var binding: Link? = null
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(app, PhoneDriver::class.java))
@@ -75,6 +76,7 @@ private class PhoneLink(private val app: Application) {
             if (enabled) refresh()
         }
         Shizuku.addBinderDeadListener {
+            if (enabled) DshDiagnostics.phone(app, "binder_dead", true)
             pending = false
             if (enabled) refresh()
         }
@@ -82,6 +84,7 @@ private class PhoneLink(private val app: Application) {
             if (code == permissionCode) {
                 pending = false
                 denied = result != PackageManager.PERMISSION_GRANTED
+                DshDiagnostics.phone(app, if (denied) "denied" else "granted", denied)
                 refresh()
             }
         }
@@ -107,12 +110,16 @@ private class PhoneLink(private val app: Application) {
                         pending = true
                         Shizuku.requestPermission(permissionCode)
                     }
-                    "retry" -> failed = false
+                    "retry" -> {
+                        DshDiagnostics.phone(app, "retry")
+                        failed = false
+                    }
                     "status" -> Unit
                     else -> return@setMethodCallHandler result.notImplemented()
                 }
                 result.success(refresh(false))
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                DshDiagnostics.phone(app, "channel_failed error=${DshDiagnostics.failureType(e)}", true)
                 pending = false
                 result.error("phone", "请检查 Shizuku 是否已启动", null)
             }
@@ -130,6 +137,7 @@ private class PhoneLink(private val app: Application) {
     fun ready(value: Boolean) {
         if (ready == value) return
         ready = value
+        if (value) binding?.startup?.finish()
         if (enabled) refresh()
     }
 
@@ -154,11 +162,19 @@ private class PhoneLink(private val app: Application) {
             val link = Link()
             binding = link
             try {
+                val mode = when (runCatching { Shizuku.getUid() }.getOrNull()) {
+                    0 -> "root"
+                    2000 -> "adb"
+                    else -> "other"
+                }
+                val api = runCatching { Shizuku.getVersion() }.getOrDefault(-1)
+                link.trace.mark("bind permission=granted mode=$mode api=$api")
+                link.startup.start()
+                link.standard = true
                 Shizuku.bindUserService(args, link)
-                main.postDelayed({ if (binding === link && link.server == null) link.fail() }, 12000)
-            } catch (_: Exception) {
-                failed = true
-                stop()
+            } catch (e: Exception) {
+                link.trace.mark("bind_failed", true, e)
+                link.fallback()
             }
         }
         val state = mapOf("step" to when {
@@ -166,7 +182,12 @@ private class PhoneLink(private val app: Application) {
             ready && binding?.server != null -> "ready"
             else -> step
         })
-        preview.connected(state["step"] == "ready")
+        val next = state.getValue("step")
+        if (next != lastStep) {
+            lastStep = next
+            if (next != "error") DshDiagnostics.phone(app, "state step=$next")
+        }
+        preview.connected(next == "ready")
         if (notify) channel.get()?.invokeMethod("state", state)
         return state
     }
@@ -177,10 +198,47 @@ private class PhoneLink(private val app: Application) {
         ready = false
         LocalDshHost.phoneEndpoint()
         link.close()
-        runCatching { Shizuku.unbindUserService(args, link, true) }
+        link.unbindStandard()
     }
 
     private inner class Link : ServiceConnection {
+        val trace = DshDiagnostics.PhoneAttempt(app)
+        val startup = PhoneStartup(
+            { task, ms -> main.postDelayed(task, ms) },
+            { main.removeCallbacks(it) },
+            { stage ->
+                if (stage == "bind") {
+                    trace.mark("bind_timeout", true)
+                    fallback()
+                } else fail("${stage}_timeout")
+            },
+        )
+        var standard = false
+        private var compat: PhoneCompat? = null
+
+        fun unbindStandard() {
+            if (!standard) return
+            standard = false
+            runCatching { Shizuku.unbindUserService(args, this, true) }
+        }
+
+        fun fallback() {
+            if (binding !== this || !startup.fallback()) return
+            unbindStandard()
+            if (!enabled || !granted()) {
+                refresh()
+                return
+            }
+            try {
+                trace.mark("compat_start")
+                val process = PhoneCompat(Shizuku.getUid(), { acceptDriver(it, true) }, ::fail)
+                compat = process
+                process.launch(app)
+            } catch (e: Exception) {
+                fail("compat_unavailable", e)
+            }
+        }
+
         private var catalog = ""
         private var allowed = emptySet<String>()
         private val address = "relink-" + UUID.randomUUID()
@@ -188,7 +246,16 @@ private class PhoneLink(private val app: Application) {
         private val clients = PhoneClients()
 
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            if (binding !== this || server != null) return
+            if (standard) acceptDriver(binder, false)
+        }
+
+        private fun acceptDriver(binder: IBinder, compatibility: Boolean) {
+            if (binding !== this || !startup.bound(compatibility)) return
+            if (!enabled || !granted()) {
+                refresh()
+                return
+            }
+            trace.mark("bound compat=$compatibility")
             // A service connection owns one launcher catalog. Chat tokens, UI resumes and frames reuse it.
             pool.execute {
                 val apps = runCatching {
@@ -198,11 +265,15 @@ private class PhoneLink(private val app: Application) {
                         .distinctBy { it.activityInfo.packageName }
                         .filter { it.activityInfo.packageName != app.packageName && it.activityInfo.packageName != manager }
                         .associate { it.activityInfo.packageName to it.loadLabel(pm).toString().take(96) }
-                }.getOrDefault(emptyMap())
+                }.getOrElse { error ->
+                    main.post { fail("catalog_failed", error) }
+                    return@execute
+                }
                 val json = org.json.JSONObject(apps).toString()
                 main.post {
                     if (binding !== this || server != null) return@post
-                    if (apps.isEmpty()) { fail(); return@post }
+                    if (apps.isEmpty()) { fail("catalog_empty"); return@post }
+                    trace.mark("catalog apps=${apps.size}")
                     catalog = json
                     allowed = apps.keys
                     listen(binder)
@@ -212,35 +283,52 @@ private class PhoneLink(private val app: Application) {
 
         private fun listen(binder: IBinder) {
             val driver = IPhoneDriver.Stub.asInterface(binder)
-            val listener = runCatching { LocalServerSocket(address) }.getOrElse { fail(); return }
+            val listener = runCatching { LocalServerSocket(address) }.getOrElse { fail("listen_failed", it); return }
             server = listener
+            startup.published()
+            trace.mark("publish")
             thread(name = "relink-phone", isDaemon = true) {
                 try {
                     while (server === listener) {
                         listener.accept().use { socket ->
                             val peer = socket.peerCredentials
                             if (peer.uid != Process.myUid() || !LocalDshHost.authorizedHost(peer.pid)) return@use
-                            if (server === listener && granted()) serve(socket, driver, listener)
+                            if (server === listener && granted()) {
+                                trace.mark("host_connected")
+                                serve(socket, driver, listener)
+                            }
                         }
                     }
-                } catch (_: Exception) {
-                    main.post { fail() }
+                } catch (e: Exception) {
+                    main.post { fail("socket_failed", e) }
                 }
             }
             publish()
         }
 
-        fun publish() = LocalDshHost.phoneEndpoint(address, catalog)
+        fun publish() = LocalDshHost.phoneEndpoint(address, catalog) { error ->
+            main.post { fail("publish_failed", error) }
+        }
 
-        override fun onServiceDisconnected(name: ComponentName) = fail()
+        override fun onServiceDisconnected(name: ComponentName) {
+            if (!standard || binding !== this) return
+            if (startup.waitingForService()) {
+                trace.mark("bind_disconnected", true)
+                fallback()
+            } else fail("disconnected")
+        }
 
-        fun fail() {
+        fun fail(stage: String, error: Throwable? = null) {
             if (binding !== this) return
+            trace.mark(stage, true, error)
             failed = Shizuku.pingBinder()
             refresh()
         }
 
         fun close() {
+            startup.finish()
+            compat?.close()
+            trace.mark("closed")
             val listener = server
             server = null
             clients.close()
@@ -254,7 +342,7 @@ private class PhoneLink(private val app: Application) {
                 images.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, main)
                 val owner = socket.peerCredentials.pid
                 fun authorized() = server === listener && LocalDshHost.authorizedHost(owner)
-                val session = PhoneSession(displays, images.surface, driver, catalog,
+                val session = PhoneSession(displays, images.surface, driver, catalog, trace = trace,
                     authorized = { authorized() && granted() },
                     callbacks = { screen ->
                         object : IPhoneDisplay.Stub() {
@@ -275,7 +363,12 @@ private class PhoneLink(private val app: Application) {
                     } },
                     detach = { screen -> main.post { preview.detach(screen) } })
                 try {
-                    session.open()
+                    try {
+                        session.open()
+                    } catch (e: Exception) {
+                        main.post { fail("session_failed", e) }
+                        return
+                    }
                     fun accept(client: LocalSocket) {
                         val peer = client.peerCredentials
                         if (peer.uid != Process.myUid() || peer.pid != owner || !authorized() || !granted()) {
@@ -296,7 +389,7 @@ private class PhoneLink(private val app: Application) {
                                     }
                                 }
                             } catch (_: Exception) {
-                                if (!driver.asBinder().isBinderAlive) main.post { fail() }
+                                if (!driver.asBinder().isBinderAlive) main.post { fail("driver_dead") }
                             }
                         }
                     }

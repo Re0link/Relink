@@ -180,7 +180,7 @@ class MainActivity : FlutterActivity() {
                     val stage = call.argument<String>("stage")
                     val code = call.argument<String>("code")
                     val ms = call.argument<Number>("ms")?.toLong() ?: -1
-                    fileIo.execute { DshDiagnostics.client(applicationContext, stage, code, ms) }
+                    DshDiagnostics.client(applicationContext, stage, code, ms)
                     result.success(null)
                 }
                 "dshPreparing" -> {
@@ -211,6 +211,9 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("binding").orEmpty(),
                             call.argument<String>("value").orEmpty()
                         )
+                    }.onFailure {
+                        val action = if (call.method == "sealCloudPassword") "save" else "unlock"
+                        DshDiagnostics.task(applicationContext, "cloud_password_$action", it)
                     }.getOrNull()
                     runOnUiThread { result.success(value) }
                 }
